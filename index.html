@@ -1,0 +1,2542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>우리집 재무제표</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#1a2744">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="재무제표">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Malgun Gothic', '맑은 고딕', sans-serif; background: #f0f2f5; color: #1a1a2e; font-size: 15px; line-height: 1.5; }
+
+    /* ── 탭 네비게이션 ── */
+    .tab-nav {
+      background: #1a2744;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 4px;
+      position: sticky; top: 0; z-index: 100;
+    }
+    .tab-nav .logo {
+      color: #fff; font-size: 15px; font-weight: 700;
+      padding: 14px 16px 14px 4px;
+      border-right: 1px solid #2e3f6e;
+      margin-right: 8px;
+      white-space: nowrap;
+    }
+    .tab-btn {
+      background: none; border: none; color: #9ab0d8;
+      padding: 14px 16px; cursor: pointer; font-size: 14px;
+      border-bottom: 3px solid transparent;
+      transition: all .2s;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { color: #fff; }
+    .tab-btn.active { color: #fff; border-bottom: 3px solid #4e8ef7; font-weight: 700; }
+
+    /* ── 공통 레이아웃 ── */
+    .tab-content { display: none; padding: 24px; }
+    .tab-content.active { display: block; }
+    h2 { font-size: 22px; margin-bottom: 18px; color: #1a2744; font-weight: 700; }
+    h3 { font-size: 16px; margin-bottom: 12px; color: #1a2744; font-weight: 700; }
+
+    .card {
+      background: #fff; border-radius: 14px;
+      padding: 24px; box-shadow: 0 2px 10px rgba(0,0,0,.08);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; }
+    .mt16 { margin-top: 16px; }
+    .mt8  { margin-top: 8px; }
+
+    /* ── KPI 카드 ── */
+    .kpi-card {
+      background: #fff; border-radius: 12px; padding: 18px 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.07);
+    }
+    .kpi-label { font-size: 13px; color: #666; margin-bottom: 8px; font-weight: 500; }
+    .kpi-value { font-size: 24px; font-weight: 700; color: #1a2744; letter-spacing: -0.5px; }
+    .kpi-value.green { color: #22a96b; }
+    .kpi-value.red   { color: #e05252; }
+    .kpi-value.blue  { color: #4e8ef7; }
+    .kpi-sub { font-size: 12px; color: #999; margin-top: 5px; }
+
+    /* ── 테이블 ── */
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { background: #f5f7fb; color: #444; font-weight: 700;
+         padding: 11px 14px; text-align: left; border-bottom: 2px solid #e0e4ef; font-size: 13px; }
+    td { padding: 11px 14px; border-bottom: 1px solid #f0f2f8; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fafbff; }
+    .tag {
+      display: inline-block; padding: 3px 10px; border-radius: 20px;
+      font-size: 12px; font-weight: 600;
+    }
+    .tag-income  { background: #e6f9f0; color: #22a96b; }
+    .tag-expense { background: #fde8e8; color: #e05252; }
+
+    /* ── 버튼 ── */
+    .btn {
+      border: none; border-radius: 8px; cursor: pointer;
+      font-size: 14px; font-weight: 600; padding: 9px 18px;
+      transition: opacity .15s;
+    }
+    .btn:hover { opacity: .85; }
+    .btn-primary { background: #4e8ef7; color: #fff; }
+    .btn-danger  { background: #e05252; color: #fff; font-size: 12px; padding: 5px 11px; }
+    .btn-sm      { padding: 6px 13px; font-size: 13px; }
+
+    /* ── 모달 ── */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.45); z-index: 999;
+      align-items: center; justify-content: center;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      background: #fff; border-radius: 16px; padding: 30px;
+      width: 460px; max-width: 95vw;
+      box-shadow: 0 10px 40px rgba(0,0,0,.2);
+    }
+    .modal h3 { margin-bottom: 20px; font-size: 18px; font-weight: 700; }
+    .form-row { margin-bottom: 14px; }
+    .form-row label { display: block; font-size: 13px; color: #555; margin-bottom: 6px; font-weight: 500; }
+    .form-row input, .form-row select {
+      width: 100%; border: 1px solid #d0d4e0; border-radius: 8px;
+      padding: 10px 13px; font-size: 14px;
+    }
+    .form-row input:focus, .form-row select:focus {
+      outline: none; border-color: #4e8ef7;
+    }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    .btn-secondary { background: #f0f2f5; color: #555; }
+
+    /* ── 달력 ── */
+    .calendar-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .calendar-header span { font-size: 17px; font-weight: 700; }
+    .cal-nav { background: #f0f2f5; border: none; border-radius: 8px;
+               padding: 6px 14px; cursor: pointer; font-size: 16px; }
+    .cal-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+    }
+    .cal-dow {
+      text-align: center; font-size: 11px; font-weight: 700;
+      color: #888; padding: 6px 0;
+    }
+    .cal-dow:first-child { color: #e05252; }
+    .cal-dow:last-child  { color: #4e8ef7; }
+    .cal-day {
+      border: 1px solid #e8eaf0; border-radius: 8px;
+      min-height: 80px; padding: 6px;
+      background: #fff; cursor: pointer; transition: border .15s;
+    }
+    .cal-day:hover { border-color: #4e8ef7; }
+    .cal-day.empty { background: #f9f9f9; border-color: #f0f0f0; cursor: default; }
+    .cal-day.today  { border-color: #4e8ef7; background: #f0f6ff; }
+    .cal-day-num {
+      font-size: 12px; font-weight: 700; color: #333; margin-bottom: 3px;
+    }
+    .cal-day.sun .cal-day-num { color: #e05252; }
+    .cal-day.sat .cal-day-num { color: #4e8ef7; }
+    .cal-item {
+      font-size: 10px; border-radius: 3px; padding: 1px 4px;
+      margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cal-item.income  { background: #e6f9f0; color: #22a96b; }
+    .cal-item.expense { background: #fde8e8; color: #e05252; }
+    .cal-summary {
+      display: flex; gap: 24px; padding: 14px 0;
+      border-top: 1px solid #eee; margin-top: 12px;
+      font-size: 13px;
+    }
+    .cal-summary span { color: #888; }
+    .cal-summary b { margin-left: 4px; }
+    .inc-b { color: #22a96b; }
+    .exp-b { color: #e05252; }
+    .net-b  { color: #1a2744; }
+
+    .period-filter-btn {
+      background: #f0f2f5; border: 1px solid #dde; border-radius: 20px;
+      padding: 6px 16px; font-size: 13px; cursor: pointer; font-weight: 500; color: #555;
+      transition: all .15s;
+    }
+    .period-filter-btn.active { background: #4e8ef7; color: #fff; border-color: #4e8ef7; font-weight: 700; }
+    .period-filter-btn:hover { background: #e0e8ff; border-color: #4e8ef7; color: #4e8ef7; }
+
+    /* ── 투자 ── */
+    .chart-container { position: relative; height: 280px; }
+    .inv-badge {
+      display: inline-block; width: 10px; height: 10px;
+      border-radius: 50%; margin-right: 6px;
+    }
+
+    /* ── 부업 ── */
+    .section-title { font-size: 16px !important; font-weight: 700 !important;
+    }
+    .__placeholder_section-title {
+      font-size: 14px; font-weight: 700; color: #1a2744;
+      padding: 10px 0 8px; border-bottom: 2px solid #4e8ef7;
+      margin-bottom: 12px;
+    }
+    .side-kpi { display: grid; grid-template-columns: repeat(auto-fill,minmax(140px,1fr)); gap: 12px; margin-bottom: 16px; }
+    .side-kpi-item {
+      background: #f5f7fb; border-radius: 12px; padding: 16px 18px;
+    }
+    .side-kpi-item .label { font-size: 11px; color: #888; }
+    .side-kpi-item .val   { font-size: 18px; font-weight: 700; }
+
+    /* ── 대출 ── */
+    .progress-bar-bg {
+      background: #eef1f8; border-radius: 99px; height: 8px; margin-top: 4px;
+    }
+    .progress-bar {
+      height: 8px; border-radius: 99px; background: #4e8ef7;
+      transition: width .4s;
+    }
+    .loan-card-stats { font-size: 15px; }
+    .loan-stat-label { font-size: 13px; color: #888; }
+    .loan-stat-val { font-size: 17px; font-weight: 700; }
+    .loan-card {
+      border: 1px solid #e5e8ef; border-radius: 10px;
+      padding: 16px; margin-bottom: 12px;
+    }
+    .loan-card-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      margin-bottom: 10px;
+    }
+    .loan-name { font-size: 14px; font-weight: 700; }
+    .loan-meta { font-size: 12px; color: #888; margin-top: 2px; }
+
+    /* ── 반응형 ── */
+    @media (max-width: 768px) {
+      .grid-4 { grid-template-columns: 1fr 1fr; }
+      .grid-3 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .tab-btn { padding: 12px 10px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════ 탭 네비게이션 ══════════════ -->
+<nav class="tab-nav">
+  <div class="logo">🏠 우리집 재무제표</div>
+  <button class="tab-btn active" onclick="switchTab('dashboard')">📊 대시보드</button>
+  <button class="tab-btn" onclick="switchTab('budget')">📅 가계부</button>
+  <button class="tab-btn" onclick="switchTab('invest')">📈 투자현황</button>
+  <button class="tab-btn" onclick="switchTab('side')">💼 부업</button>
+  <button class="tab-btn" onclick="switchTab('loan')">🏦 대출/할부</button>
+  <button class="tab-btn" onclick="switchTab('fixed')">📌 고정지출</button>
+  <div style="margin-left:auto;display:flex;gap:6px;align-items:center;padding:0 12px">
+    <button class="btn btn-sm" style="background:#2e3f6e;color:#9ab0d8;border:1px solid #3e5080" onclick="exportCSV()">💾 백업</button>
+    <button class="btn btn-sm" style="background:#2e3f6e;color:#9ab0d8;border:1px solid #3e5080" onclick="document.getElementById('import-file').click()">📂 복원</button>
+    <input type="file" id="import-file" accept=".csv" style="display:none" onchange="importCSV(event)">
+  </div>
+</nav>
+
+<!-- ══════════════ TAB 1: 대시보드 ══════════════ -->
+<div id="tab-dashboard" class="tab-content active">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+    <h2 style="margin:0">📊 이번 달 재무 요약</h2>
+    <button class="btn btn-sm" style="background:#f0f2f5;color:#555;border:1px solid #dde" onclick="renderDashboard()">🔄 새로고침</button>
+  </div>
+
+  <!-- KPI 4개 -->
+  <div class="grid-4">
+    <div class="kpi-card">
+      <div class="kpi-label">이번 달 총 수입</div>
+      <div class="kpi-value green" id="dash-income">₩0</div>
+      <div class="kpi-sub">가계부 + 부업 합산</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">이번 달 총 지출</div>
+      <div class="kpi-value red" id="dash-expense">₩0</div>
+      <div class="kpi-sub">가계부 + 부업 합산</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">순 잔액 (수입-지출)</div>
+      <div class="kpi-value blue" id="dash-net">₩0</div>
+      <div class="kpi-sub">이번 달 기준</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">월 대출 상환액</div>
+      <div class="kpi-value red" id="dash-loan-monthly">₩0</div>
+      <div class="kpi-sub">전체 대출/할부 합산</div>
+    </div>
+  </div>
+
+  <div class="grid-2 mt16">
+    <!-- 가계부 요약 -->
+    <div class="card">
+      <h3>📅 가계부 요약 (이번 달)</h3>
+      <table>
+        <tr><th>항목</th><th style="text-align:right">금액</th></tr>
+        <tbody id="dash-budget-summary"></tbody>
+      </table>
+    </div>
+    <!-- 투자 현황 -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 style="margin:0">📈 투자 현황</h3>
+        <span style="font-size:12px;color:#aaa">클릭 → 투자현황 탭</span>
+      </div>
+      <div class="chart-container" style="height:180px">
+        <canvas id="dashPieChart"></canvas>
+      </div>
+      <div id="dash-invest-table" class="mt8"></div>
+    </div>
+  </div>
+
+  <div class="grid-2 mt16">
+    <!-- 부업 요약 -->
+    <div class="card">
+      <h3>💼 부업 수익 (이번 달)</h3>
+      <table>
+        <tr><th>구분</th><th style="text-align:right">수입</th><th style="text-align:right">지출</th><th style="text-align:right">순이익</th></tr>
+        <tbody id="dash-side-summary"></tbody>
+      </table>
+    </div>
+    <!-- 대출 요약 -->
+    <div class="card">
+      <h3>🏦 대출/할부 현황</h3>
+      <table>
+        <tr><th>항목</th><th style="text-align:center">상환일</th><th style="text-align:right">잔액</th><th style="text-align:right">월 상환</th></tr>
+        <tbody id="dash-loan-summary"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ TAB 2: 가계부 ══════════════ -->
+<div id="tab-budget" class="tab-content">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <h2>📅 가계부</h2>
+    <button class="btn btn-primary" onclick="openBudgetModal()">+ 내역 추가</button>
+  </div>
+
+  <div class="card">
+    <div class="calendar-header">
+      <button class="cal-nav" onclick="changeMonth(-1)">‹</button>
+      <span id="cal-title"></span>
+      <button class="cal-nav" onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="cal-grid" id="cal-dow-row">
+      <div class="cal-dow">일</div><div class="cal-dow">월</div>
+      <div class="cal-dow">화</div><div class="cal-dow">수</div>
+      <div class="cal-dow">목</div><div class="cal-dow">금</div>
+      <div class="cal-dow">토</div>
+    </div>
+    <div class="cal-grid" id="cal-body"></div>
+    <div class="cal-summary">
+      <span>수입 <b class="inc-b" id="cal-total-inc">₩0</b></span>
+      <span>지출 <b class="exp-b" id="cal-total-exp">₩0</b></span>
+      <span>잔액 <b class="net-b" id="cal-total-net">₩0</b></span>
+    </div>
+  </div>
+
+  <div class="card mt16">
+    <h3>이번 달 내역</h3>
+    <table>
+      <thead><tr><th>날짜</th><th>분류</th><th>카테고리</th><th>메모</th><th>결제수단</th><th style="text-align:right">금액</th><th></th></tr></thead>
+      <tbody id="budget-list"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════ TAB 3: 투자현황 ══════════════ -->
+<div id="tab-invest" class="tab-content">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <h2>📈 투자 현황</h2>
+    <button class="btn btn-primary" onclick="openInvestModal()">+ 종목 추가</button>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>포트폴리오 비중</h3>
+      <div id="invest-pie-wrap" style="display:flex;justify-content:center;align-items:center;min-height:280px">
+        <svg id="investPieSvg" viewBox="0 0 280 280" width="280" height="280"></svg>
+      </div>
+    </div>
+    <div class="card">
+      <h3>투자 요약</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+        <div class="side-kpi-item">
+          <div class="label">총 투자금</div>
+          <div class="val" id="inv-total-cost">₩0</div>
+        </div>
+        <div class="side-kpi-item">
+          <div class="label">현재 평가금</div>
+          <div class="val" id="inv-total-cur">₩0</div>
+        </div>
+        <div class="side-kpi-item">
+          <div class="label">평가손익</div>
+          <div class="val" id="inv-total-gain">₩0</div>
+        </div>
+        <div class="side-kpi-item">
+          <div class="label">수익률</div>
+          <div class="val" id="inv-total-rate">0%</div>
+        </div>
+      </div>
+      <div id="inv-legend" class="mt16"></div>
+    </div>
+  </div>
+
+  <div class="card mt16">
+    <h3>종목 목록</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>종목명</th><th>유형</th><th>수량</th>
+          <th style="text-align:right">매수단가</th>
+          <th style="text-align:right">현재가</th>
+          <th style="text-align:right">평가금액</th>
+          <th style="text-align:right">수익률</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="invest-list"></tbody>
+    </table>
+  </div>
+
+  <!-- ── 연금저축 ── -->
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:28px;margin-bottom:12px">
+    <h2 style="margin:0">🏦 연금저축</h2>
+    <button class="btn btn-primary btn-sm" onclick="openPensionModal()">+ 연금저축 추가</button>
+  </div>
+  <div class="grid-3">
+    <div class="kpi-card">
+      <div class="kpi-label">총 잔액</div>
+      <div class="kpi-value blue" id="pension-total">₩0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">월 납입 합계</div>
+      <div class="kpi-value" id="pension-monthly">₩0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">건수</div>
+      <div class="kpi-value" id="pension-count">0건</div>
+    </div>
+  </div>
+  <div class="card mt16">
+    <table>
+      <thead>
+        <tr>
+          <th>항목명</th><th>유형</th><th>월 납입</th>
+          <th style="text-align:right">현재 잔액</th>
+          <th>수익률</th><th>만기/수령일</th><th>메모</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="pension-list"></tbody>
+    </table>
+  </div>
+
+  <!-- ── 적금/예금 ── -->
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:28px;margin-bottom:12px">
+    <h2 style="margin:0">💰 적금/예금</h2>
+    <button class="btn btn-primary btn-sm" onclick="openSavingsModal()">+ 적금/예금 추가</button>
+  </div>
+  <div class="grid-3">
+    <div class="kpi-card">
+      <div class="kpi-label">총 잔액</div>
+      <div class="kpi-value blue" id="savings-total">₩0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">월 납입 합계</div>
+      <div class="kpi-value" id="savings-monthly">₩0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">건수</div>
+      <div class="kpi-value" id="savings-count">0건</div>
+    </div>
+  </div>
+  <div class="card mt16">
+    <table>
+      <thead>
+        <tr>
+          <th>항목명</th><th>유형</th><th>월 납입</th>
+          <th style="text-align:right">현재 잔액</th>
+          <th style="text-align:right">목표 금액</th>
+          <th>이율</th><th>만기일</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="savings-list"></tbody>
+    </table>
+  </div>
+</div>
+
+
+<!-- ══════════════ TAB 5.5: 고정지출 ══════════════ -->
+<div id="tab-fixed" class="tab-content">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <h2>📌 고정지출</h2>
+    <button class="btn btn-primary" onclick="openFixedModal()">+ 고정지출 추가</button>
+  </div>
+
+  <div class="grid-4">
+    <div class="kpi-card">
+      <div class="kpi-label">월 환산 고정지출</div>
+      <div class="kpi-value red" id="fixed-monthly-total">₩0</div>
+      <div class="kpi-sub">모든 주기 월 환산 합계</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">고정지출 건수</div>
+      <div class="kpi-value" id="fixed-count">0건</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">대출+고정 합계</div>
+      <div class="kpi-value red" id="fixed-loan-combined">₩0</div>
+      <div class="kpi-sub">월 상환 + 월 고정지출</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">가장 많은 항목</div>
+      <div class="kpi-value blue" style="font-size:15px" id="fixed-top-cat">-</div>
+    </div>
+  </div>
+
+  <!-- 주기별 탭 필터 -->
+  <div style="display:flex;gap:8px;margin-top:20px;margin-bottom:12px">
+    <button class="period-filter-btn active" onclick="filterFixedPeriod('all')" id="pfb-all">전체</button>
+    <button class="period-filter-btn" onclick="filterFixedPeriod('매월')" id="pfb-매월">📅 매월</button>
+    <button class="period-filter-btn" onclick="filterFixedPeriod('분기')" id="pfb-분기">🗓 분기 (3개월)</button>
+    <button class="period-filter-btn" onclick="filterFixedPeriod('반기')" id="pfb-반기">📆 반기 (6개월)</button>
+    <button class="period-filter-btn" onclick="filterFixedPeriod('연간')" id="pfb-연간">🗓️ 연간 (1년)</button>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>카테고리</th>
+          <th>항목명</th>
+          <th style="text-align:center">납부 주기</th>
+          <th style="text-align:center">결제일</th>
+          <th style="text-align:right">금액</th>
+          <th style="text-align:right">월 환산</th>
+          <th>결제수단</th>
+          <th>메모</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="fixed-list"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════ TAB 4: 부업 ══════════════ -->
+<div id="tab-side" class="tab-content">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <h2>💼 부업 수익 관리</h2>
+    <button class="btn btn-primary" onclick="openSideModal()">+ 내역 추가</button>
+  </div>
+
+  <!-- 쇼피 -->
+  <div class="card">
+    <div class="section-title">🛒 쇼피 (Shopee)</div>
+    <div class="side-kpi" id="shopee-kpi"></div>
+    <table>
+      <thead><tr><th>날짜</th><th>분류</th><th>항목</th><th>메모</th><th style="text-align:right">금액</th><th></th></tr></thead>
+      <tbody id="shopee-list"></tbody>
+    </table>
+  </div>
+
+  <!-- 블로그 -->
+  <div class="card mt16">
+    <div class="section-title">✍️ 블로그 리뷰</div>
+    <div class="side-kpi" id="blog-kpi"></div>
+    <table>
+      <thead><tr><th>날짜</th><th>분류</th><th>항목</th><th>메모</th><th style="text-align:right">금액</th><th></th></tr></thead>
+      <tbody id="blog-list"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════ TAB 5: 대출/할부 ══════════════ -->
+<div id="tab-loan" class="tab-content">
+  <!-- 대출/할부 섹션 -->
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <h2>🏦 대출 / 할부</h2>
+    <button class="btn btn-primary" onclick="openLoanModal()">+ 대출/할부 추가</button>
+  </div>
+
+  <div class="grid-4">
+    <div class="kpi-card">
+      <div class="kpi-label">총 대출 잔액</div>
+      <div class="kpi-value red" id="loan-total-remain">₩0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">월 총 상환액</div>
+      <div class="kpi-value red" id="loan-monthly-total">₩0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">평균 이자율</div>
+      <div class="kpi-value blue" id="loan-avg-rate">0%</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">대출/할부 건수</div>
+      <div class="kpi-value" id="loan-count">0건</div>
+    </div>
+  </div>
+
+  <div id="loan-cards" class="mt16"></div>
+
+</div>
+
+<!-- ══════════════ 모달: 가계부 ══════════════ -->
+<div class="modal-backdrop" id="modal-budget">
+  <div class="modal">
+    <h3>📅 가계부 내역 추가</h3>
+    <div class="form-row">
+      <label>날짜</label>
+      <input type="date" id="b-date">
+    </div>
+    <div class="form-row">
+      <label>분류</label>
+      <select id="b-type">
+        <option value="income">수입</option>
+        <option value="expense">지출</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>카테고리</label>
+      <select id="b-cat">
+        <option>급여</option><option>부업수입</option><option>용돈/기타</option>
+        <option>식비</option><option>교통</option><option>주거/공과금</option>
+        <option>쇼핑</option><option>의료/건강</option><option>문화/여가</option>
+        <option>저축/투자</option><option>기타지출</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>금액 (원)</label>
+      <input type="number" id="b-amount" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>결제수단</label>
+      <select id="b-payment">
+        <option value="">선택 안함</option>
+        <option value="현금">💵 현금</option>
+        <option value="체크카드">💳 체크카드</option>
+        <option value="신용카드">💳 신용카드</option>
+        <option value="자동이체">🏦 자동이체 (통장)</option>
+        <option value="카카오페이">🟡 카카오페이</option>
+        <option value="네이버페이">🟢 네이버페이</option>
+        <option value="기타">기타</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>메모 / 항목명</label>
+      <input type="text" id="b-memo" placeholder="메모 입력 (고정항목 연동 시 항목명으로 사용)" oninput="previewFixedMatch()">
+    </div>
+
+    <!-- 고정항목 연동 토글 -->
+    <div style="background:#f5f7fb;border-radius:12px;padding:14px 16px;margin-top:8px">
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none">
+        <input type="checkbox" id="b-is-fixed" onchange="toggleBudgetFixed()"
+               style="width:17px;height:17px;accent-color:#4e8ef7;cursor:pointer">
+        <span style="font-size:14px;font-weight:600;color:#1a2744">
+          🔁 고정지출로 자동 반영
+        </span>
+        <span style="font-size:12px;color:#aaa">(매달 금액이 바뀌어도 자동 업데이트)</span>
+      </label>
+
+      <div id="b-fixed-detail" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid #e8eaf0">
+        <div class="form-row" style="margin-bottom:10px">
+          <label style="font-size:13px">고정지출 카테고리</label>
+          <select id="b-fixed-cat" style="font-size:13px">
+            <option value="관리비+가스비">🏢 관리비+가스비</option>
+            <option value="정수기">💧 정수기</option>
+            <option value="통신비">📱 통신비</option>
+            <option value="OTT/구독결제">🎬 OTT/구독결제</option>
+            <option value="보험료">🛡️ 보험료</option>
+            <option value="세금">🏛️ 세금</option>
+            <option value="요양비">🏥 요양비</option>
+            <option value="기타">📋 기타</option>
+          </select>
+        </div>
+        <div class="form-row" style="margin-bottom:10px">
+          <label style="font-size:13px">납부 주기</label>
+          <select id="b-fixed-period" style="font-size:13px">
+            <option value="매월">📅 매월</option>
+            <option value="분기">🗓 분기 (3개월마다)</option>
+            <option value="반기">📆 반기 (6개월마다)</option>
+            <option value="연간">🗓️ 연간 (1년마다)</option>
+          </select>
+        </div>
+        <div id="b-fixed-status" style="font-size:12px;color:#22a96b;min-height:16px"></div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-budget')">취소</button>
+      <button class="btn btn-primary" onclick="saveBudget()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 모달: 투자 ══════════════ -->
+<div class="modal-backdrop" id="modal-invest">
+  <div class="modal">
+    <h3>📈 투자 종목 추가</h3>
+    <div class="form-row">
+      <label>종목명</label>
+      <input type="text" id="i-name" placeholder="예: 삼성전자, S&P500 ETF">
+    </div>
+    <div class="form-row">
+      <label>유형</label>
+      <select id="i-type">
+        <option>국내주식</option><option>해외주식</option><option>ETF</option>
+        <option>펀드</option><option>코인</option><option>기타</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>수량</label>
+      <input type="number" id="i-qty" placeholder="0" step="0.0001">
+    </div>
+    <div class="form-row">
+      <label>매수 단가 (원)</label>
+      <input type="number" id="i-cost" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>현재가 (원)</label>
+      <input type="number" id="i-cur" placeholder="0">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-invest')">취소</button>
+      <button class="btn btn-primary" onclick="saveInvest()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 모달: 부업 ══════════════ -->
+<div class="modal-backdrop" id="modal-side">
+  <div class="modal">
+    <h3>💼 부업 내역 추가</h3>
+    <div class="form-row">
+      <label>날짜</label>
+      <input type="date" id="s-date">
+    </div>
+    <div class="form-row">
+      <label>플랫폼</label>
+      <select id="s-platform">
+        <option value="shopee">쇼피 (Shopee)</option>
+        <option value="blog">블로그 리뷰</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>분류</label>
+      <select id="s-type">
+        <option value="income">수입</option>
+        <option value="expense">지출</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>항목</label>
+      <input type="text" id="s-item" placeholder="예: 판매수익, 수수료, 광고비...">
+    </div>
+    <div class="form-row">
+      <label>금액 (원)</label>
+      <input type="number" id="s-amount" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>메모</label>
+      <input type="text" id="s-memo" placeholder="메모">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-side')">취소</button>
+      <button class="btn btn-primary" onclick="saveSide()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 모달: 대출/할부 ══════════════ -->
+<div class="modal-backdrop" id="modal-loan">
+  <div class="modal">
+    <h3 id="loan-modal-title">🏦 대출/할부 추가</h3>
+
+    <!-- 공통: 항목명 + 유형 -->
+    <div class="form-row">
+      <label>항목명</label>
+      <input type="text" id="l-name" placeholder="예: 전세대출, 갤럭시 할부, OO은행 마통">
+    </div>
+    <div class="form-row">
+      <label>유형</label>
+      <select id="l-type" onchange="toggleLoanFields()">
+        <option value="loan">대출</option>
+        <option value="installment">할부</option>
+        <option value="minus">마이너스통장</option>
+      </select>
+    </div>
+
+    <!-- ── 대출 전용 필드 ── -->
+    <div id="loan-fields">
+      <div class="form-row">
+        <label>총 금액 (원)</label>
+        <input type="number" id="l-principal" placeholder="0">
+      </div>
+      <div class="form-row">
+        <label>잔여 금액 (원)</label>
+        <input type="number" id="l-remain" placeholder="0">
+      </div>
+      <div class="form-row">
+        <label>연이율 (%)</label>
+        <input type="number" id="l-rate" placeholder="예: 3.5" step="0.01">
+      </div>
+      <div class="form-row">
+        <label>월 상환액 (원)</label>
+        <input type="number" id="l-monthly" placeholder="0">
+      </div>
+      <div class="form-row">
+        <label>매월 상환일</label>
+        <select id="l-paydate">
+          <option value="">선택 안함</option>
+          <option value="1">1일</option><option value="2">2일</option><option value="3">3일</option>
+          <option value="4">4일</option><option value="5">5일</option><option value="6">6일</option>
+          <option value="7">7일</option><option value="8">8일</option><option value="9">9일</option>
+          <option value="10">10일</option><option value="11">11일</option><option value="12">12일</option>
+          <option value="13">13일</option><option value="14">14일</option><option value="15">15일</option>
+          <option value="16">16일</option><option value="17">17일</option><option value="18">18일</option>
+          <option value="19">19일</option><option value="20">20일</option><option value="21">21일</option>
+          <option value="22">22일</option><option value="23">23일</option><option value="24">24일</option>
+          <option value="25">25일</option><option value="26">26일</option><option value="27">27일</option>
+          <option value="28">28일</option><option value="29">29일</option><option value="30">30일</option>
+          <option value="31">31일</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>상환 완료 예정일</label>
+        <input type="month" id="l-end">
+      </div>
+    </div>
+
+    <!-- ── 할부 전용 필드 ── -->
+    <div id="installment-fields" style="display:none">
+      <div class="form-row">
+        <label>할부 총액 (원)</label>
+        <input type="number" id="li-total" placeholder="예: 1200000" oninput="calcInstallment()">
+      </div>
+      <div class="form-row">
+        <label>총 할부 개월수</label>
+        <input type="number" id="li-months" placeholder="예: 12" min="1" oninput="calcInstallment()">
+      </div>
+      <div class="form-row">
+        <label>연이율 (%) <span style="font-size:11px;color:#aaa">무이자면 0</span></label>
+        <input type="number" id="li-rate" placeholder="0" step="0.01" value="0" oninput="calcInstallment()">
+      </div>
+      <div class="form-row">
+        <label>이미 납부한 개월수</label>
+        <input type="number" id="li-paid" placeholder="0" min="0" oninput="calcInstallment()">
+      </div>
+
+      <!-- 자동계산 결과 박스 -->
+      <div id="li-result-box" style="
+        background:#f0f6ff;border:1.5px solid #c5d9f7;border-radius:12px;
+        padding:14px 16px;margin:10px 0 6px;display:none">
+        <div style="font-size:12px;color:#6b8ab8;margin-bottom:8px;font-weight:600">📊 자동 계산 결과</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div style="background:#fff;border-radius:8px;padding:10px 12px;text-align:center">
+            <div style="font-size:11px;color:#888;margin-bottom:3px">월 상환액</div>
+            <div id="li-monthly-display" style="font-size:18px;font-weight:700;color:#4e8ef7">-</div>
+          </div>
+          <div style="background:#fff;border-radius:8px;padding:10px 12px;text-align:center">
+            <div style="font-size:11px;color:#888;margin-bottom:3px">잔여 금액</div>
+            <div id="li-remain-display" style="font-size:18px;font-weight:700;color:#e05252">-</div>
+          </div>
+          <div style="background:#fff;border-radius:8px;padding:10px 12px;text-align:center">
+            <div style="font-size:11px;color:#888;margin-bottom:3px">완료 예정</div>
+            <div id="li-end-display" style="font-size:14px;font-weight:700;color:#22a96b">-</div>
+          </div>
+          <div style="background:#fff;border-radius:8px;padding:10px 12px;text-align:center">
+            <div style="font-size:11px;color:#888;margin-bottom:3px">진행률</div>
+            <div id="li-progress-display" style="font-size:14px;font-weight:700;color:#9b59b6">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label>매월 결제일</label>
+        <select id="li-paydate">
+          <option value="">선택 안함</option>
+          <option value="1">1일</option><option value="2">2일</option><option value="3">3일</option>
+          <option value="4">4일</option><option value="5">5일</option><option value="6">6일</option>
+          <option value="7">7일</option><option value="8">8일</option><option value="9">9일</option>
+          <option value="10">10일</option><option value="11">11일</option><option value="12">12일</option>
+          <option value="13">13일</option><option value="14">14일</option><option value="15">15일</option>
+          <option value="16">16일</option><option value="17">17일</option><option value="18">18일</option>
+          <option value="19">19일</option><option value="20">20일</option><option value="21">21일</option>
+          <option value="22">22일</option><option value="23">23일</option><option value="24">24일</option>
+          <option value="25">25일</option><option value="26">26일</option><option value="27">27일</option>
+          <option value="28">28일</option><option value="29">29일</option><option value="30">30일</option>
+          <option value="31">31일</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- ── 마이너스통장 전용 필드 ── -->
+    <div id="minus-fields" style="display:none">
+      <div class="form-row">
+        <label>한도 금액 (원)</label>
+        <input type="number" id="lm-principal" placeholder="예: 50000000">
+      </div>
+      <div class="form-row">
+        <label>현재 사용 금액 (원)</label>
+        <input type="number" id="lm-remain" placeholder="0" oninput="autoCalcMinusInterest()">
+      </div>
+      <div class="form-row">
+        <label>연이율 (%)</label>
+        <input type="number" id="lm-rate" placeholder="예: 5.2" step="0.01" oninput="autoCalcMinusInterest()">
+      </div>
+      <div class="form-row">
+        <label>월 이자 (원) <span style="font-size:11px;color:#aaa">자동계산</span></label>
+        <input type="number" id="lm-monthly" placeholder="자동계산" readonly
+               style="background:#f5f7fb;color:#666">
+      </div>
+      <div class="form-row">
+        <label>이자 납부일</label>
+        <select id="lm-paydate">
+          <option value="">선택 안함</option>
+          <option value="1">1일</option><option value="2">2일</option><option value="3">3일</option>
+          <option value="4">4일</option><option value="5">5일</option><option value="6">6일</option>
+          <option value="7">7일</option><option value="8">8일</option><option value="9">9일</option>
+          <option value="10">10일</option><option value="11">11일</option><option value="12">12일</option>
+          <option value="13">13일</option><option value="14">14일</option><option value="15">15일</option>
+          <option value="16">16일</option><option value="17">17일</option><option value="18">18일</option>
+          <option value="19">19일</option><option value="20">20일</option><option value="21">21일</option>
+          <option value="22">22일</option><option value="23">23일</option><option value="24">24일</option>
+          <option value="25">25일</option><option value="26">26일</option><option value="27">27일</option>
+          <option value="28">28일</option><option value="29">29일</option><option value="30">30일</option>
+          <option value="31">31일</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>만기/갱신일</label>
+        <input type="month" id="lm-end">
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-loan')">취소</button>
+      <button class="btn btn-primary" onclick="saveLoan()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 모달: 고정지출 ══════════════ -->
+<div class="modal-backdrop" id="modal-fixed">
+  <div class="modal">
+    <h3 id="fixed-modal-title">📌 고정지출 추가</h3>
+    <div class="form-row">
+      <label>납부 주기</label>
+      <select id="f-period">
+        <option value="매월">📅 매월</option>
+        <option value="분기">🗓 분기 (3개월마다)</option>
+        <option value="반기">📆 반기 (6개월마다)</option>
+        <option value="연간">🗓️ 연간 (1년마다)</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>카테고리</label>
+      <select id="f-cat" onchange="togglePaymentMethod()">
+        <option value="관리비+가스비">관리비+가스비</option>
+        <option value="정수기">정수기</option>
+        <option value="통신비">통신비</option>
+        <option value="OTT/구독결제">OTT/구독결제</option>
+        <option value="보험료">보험료</option>
+        <option value="세금">세금 (자동차세·재산세)</option>
+        <option value="요양비">요양비</option>
+        <option value="기타">기타</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>항목명</label>
+      <input type="text" id="f-name" placeholder="예: 넷플릭스, KB생명보험, KT 인터넷">
+    </div>
+    <div class="form-row">
+      <label>매월 결제일</label>
+      <select id="f-paydate">
+        <option value="">선택 안함</option>
+        <option value="1">1일</option><option value="2">2일</option><option value="3">3일</option>
+        <option value="4">4일</option><option value="5">5일</option><option value="6">6일</option>
+        <option value="7">7일</option><option value="8">8일</option><option value="9">9일</option>
+        <option value="10">10일</option><option value="11">11일</option><option value="12">12일</option>
+        <option value="13">13일</option><option value="14">14일</option><option value="15">15일</option>
+        <option value="16">16일</option><option value="17">17일</option><option value="18">18일</option>
+        <option value="19">19일</option><option value="20">20일</option><option value="21">21일</option>
+        <option value="22">22일</option><option value="23">23일</option><option value="24">24일</option>
+        <option value="25">25일</option><option value="26">26일</option><option value="27">27일</option>
+        <option value="28">28일</option><option value="29">29일</option><option value="30">30일</option>
+        <option value="31">31일</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>금액 (원)</label>
+      <input type="number" id="f-amount" placeholder="0">
+    </div>
+    <div class="form-row" id="f-payment-row">
+      <label>결제수단</label>
+      <select id="f-payment">
+        <option value="">선택 안함</option>
+        <option value="현금">현금</option>
+        <option value="체크카드">체크카드</option>
+        <option value="신용카드">신용카드</option>
+        <option value="자동이체">자동이체 (통장)</option>
+        <option value="카카오페이">카카오페이</option>
+        <option value="네이버페이">네이버페이</option>
+        <option value="기타">기타</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>메모</label>
+      <input type="text" id="f-memo" placeholder="메모">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-fixed')">취소</button>
+      <button class="btn btn-primary" onclick="saveFixed()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 모달: 연금저축 ══════════════ -->
+<div class="modal-backdrop" id="modal-pension">
+  <div class="modal">
+    <h3 id="pension-modal-title">🏦 연금저축 추가</h3>
+    <div class="form-row">
+      <label>항목명</label>
+      <input type="text" id="p-name" placeholder="예: 삼성화재 IRP, 한국투자 연금저축펀드">
+    </div>
+    <div class="form-row">
+      <label>유형</label>
+      <select id="p-type">
+        <option value="IRP">IRP (개인형 퇴직연금)</option>
+        <option value="연금저축펀드">연금저축펀드</option>
+        <option value="연금저축보험">연금저축보험</option>
+        <option value="기타">기타</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>월 납입액 (원)</label>
+      <input type="number" id="p-monthly" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>현재 잔액 (원)</label>
+      <input type="number" id="p-balance" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>연 수익률 (%)</label>
+      <input type="number" id="p-rate" placeholder="예: 5.0" step="0.01">
+    </div>
+    <div class="form-row">
+      <label>만기 / 수령 시작일</label>
+      <input type="month" id="p-end">
+    </div>
+    <div class="form-row">
+      <label>메모</label>
+      <input type="text" id="p-memo" placeholder="메모">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-pension')">취소</button>
+      <button class="btn btn-primary" onclick="savePension()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 모달: 적금/예금 ══════════════ -->
+<div class="modal-backdrop" id="modal-savings">
+  <div class="modal">
+    <h3 id="savings-modal-title">💰 적금/예금 추가</h3>
+    <div class="form-row">
+      <label>항목명</label>
+      <input type="text" id="sv-name" placeholder="예: KB 주택청약, 하나 정기예금">
+    </div>
+    <div class="form-row">
+      <label>유형</label>
+      <select id="sv-type">
+        <option value="주택청약">주택청약</option>
+        <option value="정기예금">정기예금</option>
+        <option value="정기적금">정기적금</option>
+        <option value="자유적금">자유적금</option>
+        <option value="파킹통장">파킹통장</option>
+        <option value="기타">기타</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>월 납입액 (원) <span style="color:#aaa;font-size:11px">예금·파킹통장은 0</span></label>
+      <input type="number" id="sv-monthly" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>현재 잔액 (원)</label>
+      <input type="number" id="sv-balance" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>목표 금액 (원) <span style="color:#aaa;font-size:11px">선택</span></label>
+      <input type="number" id="sv-target" placeholder="0">
+    </div>
+    <div class="form-row">
+      <label>연이율 (%)</label>
+      <input type="number" id="sv-rate" placeholder="예: 3.5" step="0.01">
+    </div>
+    <div class="form-row">
+      <label>만기일</label>
+      <input type="month" id="sv-end">
+    </div>
+    <div class="form-row">
+      <label>메모</label>
+      <input type="text" id="sv-memo" placeholder="메모">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-savings')">취소</button>
+      <button class="btn btn-primary" onclick="saveSavings()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ JavaScript ══════════════ -->
+<script>
+// ── 데이터 저장소 (localStorage) ──
+const LS = {
+  get: k => JSON.parse(localStorage.getItem(k) || '[]'),
+  set: (k,v) => localStorage.setItem(k, JSON.stringify(v)),
+};
+
+const today = new Date();
+let calYear  = today.getFullYear();
+let calMonth = today.getMonth();
+
+let investChart = null;
+let dashPieChart = null;
+let editingId = null; // 수정 모드 ID
+
+// ── 탭 전환 ──
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'budget')    renderCalendar();
+  if (name === 'invest')    { renderInvest(); renderPension(); renderSavings(); }
+  if (name === 'side')      renderSide();
+  if (name === 'loan')      renderLoan();
+  if (name === 'fixed')     renderFixed();
+}
+
+// ── 포맷 ──
+const won = v => '₩' + Math.round(v).toLocaleString('ko-KR');
+const pct  = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+
+// ── 수정 버튼 스타일 ──
+const editBtnHtml = (onclick) =>
+  `<button class="btn btn-sm" style="background:#4e8ef7;color:#fff;font-size:11px;padding:4px 10px" onclick="${onclick}">수정</button>`;
+
+// ──────────────────────────────────────────
+// DASHBOARD
+// ──────────────────────────────────────────
+function renderDashboard() {
+  const nm = today.getMonth(), ny = today.getFullYear();
+  const budgets = LS.get('budgets').filter(b => {
+    const d = new Date(b.date); return d.getFullYear()===ny && d.getMonth()===nm;
+  });
+  const sides = LS.get('sides').filter(s => {
+    const d = new Date(s.date); return d.getFullYear()===ny && d.getMonth()===nm;
+  });
+  const loans   = LS.get('loans');
+  const invests = LS.get('invests');
+
+  // 수입/지출
+  let bInc=0, bExp=0;
+  budgets.forEach(b => { b.type==='income'?bInc+=b.amount:bExp+=b.amount; });
+  let sInc=0, sExp=0;
+  sides.forEach(s => { s.type==='income'?sInc+=s.amount:sExp+=s.amount; });
+  const totalInc  = bInc + sInc;
+  const totalExp  = bExp + sExp;
+  const loanMonthly = loans.reduce((a,l)=>a+l.monthly,0);
+
+  document.getElementById('dash-income').textContent       = won(totalInc);
+  document.getElementById('dash-expense').textContent      = won(totalExp);
+  const net = totalInc - totalExp;
+  const netEl = document.getElementById('dash-net');
+  netEl.textContent = won(net);
+  netEl.className = 'kpi-value ' + (net>=0?'blue':'red');
+  document.getElementById('dash-loan-monthly').textContent = won(loanMonthly);
+
+  // 가계부 카테고리 요약
+  const catMap = {};
+  budgets.forEach(b => {
+    if (!catMap[b.cat]) catMap[b.cat] = {inc:0,exp:0};
+    b.type==='income'?catMap[b.cat].inc+=b.amount:catMap[b.cat].exp+=b.amount;
+  });
+  const tbody = document.getElementById('dash-budget-summary');
+  tbody.innerHTML = Object.keys(catMap).map(k =>
+    `<tr><td>${k}</td><td style="text-align:right">
+      ${catMap[k].inc>0?'<span style="color:#22a96b">+'+won(catMap[k].inc)+'</span>':''}
+      ${catMap[k].exp>0?'<span style="color:#e05252">-'+won(catMap[k].exp)+'</span>':''}
+    </td></tr>`
+  ).join('') || '<tr><td colspan="2" style="text-align:center;color:#aaa">내역 없음</td></tr>';
+
+  // 투자 파이 차트 (대시보드용 소형)
+  const labels = invests.map(i=>i.name);
+  const vals   = invests.map(i=>i.qty * i.cur);
+  const colors = genColors(invests.length);
+  try {
+    if (dashPieChart) { dashPieChart.destroy(); dashPieChart = null; }
+    const ctx = document.getElementById('dashPieChart').getContext('2d');
+    dashPieChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: { labels: labels.length ? labels : ['데이터 없음'],
+              datasets:[{ data: vals.length ? vals : [1],
+                          backgroundColor: vals.length ? colors : ['#e8eaf0'],
+                          borderWidth:2, borderColor:'#fff' }] },
+      options: { plugins:{ legend:{ position:'right', labels:{font:{size:11},boxWidth:12} },
+                            tooltip:{ enabled: vals.length > 0 } }, cutout:'60%' }
+    });
+  } catch(e) { console.warn('대시보드 차트 오류:', e); }
+  const totalCur = vals.reduce((a,v)=>a+v,0);
+  const pensionTotal = LS.get('pensions').reduce((a,p)=>a+p.balance,0);
+  const savingsTotal = LS.get('savings').reduce((a,s)=>a+s.balance,0);
+  const pensionMonthly = LS.get('pensions').reduce((a,p)=>a+p.monthly,0);
+  const savingsMonthly = LS.get('savings').reduce((a,s)=>a+s.monthly,0);
+  document.getElementById('dash-invest-table').innerHTML =
+    `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px;font-size:13px">
+      <div style="text-align:center;padding:10px;background:#f5f7fb;border-radius:8px">
+        <div style="color:#777;margin-bottom:4px;font-size:12px">📈 주식/ETF</div>
+        <div style="font-weight:700;color:#4e8ef7">${won(totalCur)}</div>
+      </div>
+      <div style="text-align:center;padding:10px;background:#f5f7fb;border-radius:8px">
+        <div style="color:#777;margin-bottom:4px;font-size:12px">🏦 연금저축</div>
+        <div style="font-weight:700;color:#9b59b6">${won(pensionTotal)}</div>
+        <div style="color:#aaa;font-size:11px">월 ${won(pensionMonthly)}</div>
+      </div>
+      <div style="text-align:center;padding:10px;background:#f5f7fb;border-radius:8px">
+        <div style="color:#777;margin-bottom:4px;font-size:12px">💰 적금/예금</div>
+        <div style="font-weight:700;color:#22a96b">${won(savingsTotal)}</div>
+        <div style="color:#aaa;font-size:11px">월 ${won(savingsMonthly)}</div>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:10px;font-size:13px;color:#555">
+      총 자산: <b style="color:#1a2744;font-size:16px">${won(totalCur+pensionTotal+savingsTotal)}</b>
+    </div>`;
+
+  // 부업 요약
+  const shopeeI = sides.filter(s=>s.platform==='shopee'&&s.type==='income').reduce((a,s)=>a+s.amount,0);
+  const shopeeE = sides.filter(s=>s.platform==='shopee'&&s.type==='expense').reduce((a,s)=>a+s.amount,0);
+  const blogI   = sides.filter(s=>s.platform==='blog'&&s.type==='income').reduce((a,s)=>a+s.amount,0);
+  const blogE   = sides.filter(s=>s.platform==='blog'&&s.type==='expense').reduce((a,s)=>a+s.amount,0);
+  document.getElementById('dash-side-summary').innerHTML = `
+    <tr><td>🛒 쇼피</td>
+      <td style="text-align:right;color:#22a96b">${won(shopeeI)}</td>
+      <td style="text-align:right;color:#e05252">${won(shopeeE)}</td>
+      <td style="text-align:right;font-weight:700">${won(shopeeI-shopeeE)}</td></tr>
+    <tr><td>✍️ 블로그</td>
+      <td style="text-align:right;color:#22a96b">${won(blogI)}</td>
+      <td style="text-align:right;color:#e05252">${won(blogE)}</td>
+      <td style="text-align:right;font-weight:700">${won(blogI-blogE)}</td></tr>
+    <tr style="background:#f5f7fb;font-weight:700">
+      <td>합계</td>
+      <td style="text-align:right;color:#22a96b">${won(sInc)}</td>
+      <td style="text-align:right;color:#e05252">${won(sExp)}</td>
+      <td style="text-align:right">${won(sInc-sExp)}</td></tr>`;
+
+  // 대출 요약
+  const loanRows = loans.map(l=>
+    `<tr><td>${l.name} <span style="font-size:11px;color:#aaa">${l.type==='minus'?'마이너스':l.type==='loan'?'대출':'할부'}</span></td>
+     <td style="text-align:center;color:#888">${l.paydate?l.paydate+'일':'-'}</td>
+     <td style="text-align:right;color:#e05252">${won(l.remain)}</td>
+     <td style="text-align:right">${won(l.monthly)}</td></tr>`
+  ).join('');
+  const loanTotalRemain  = loans.reduce((a,l)=>a+l.remain,0);
+  const loanTotalMonthly = loans.reduce((a,l)=>a+l.monthly,0);
+  const loanSummaryRow = loans.length > 0
+    ? `<tr style="background:#fff5f5;font-weight:700;border-top:2px solid #e8eaf0">
+        <td colspan="2">합계 (${loans.length}건)</td>
+        <td style="text-align:right;color:#e05252">${won(loanTotalRemain)}</td>
+        <td style="text-align:right;color:#e05252">${won(loanTotalMonthly)}/월</td></tr>` : '';
+  document.getElementById('dash-loan-summary').innerHTML =
+    loanRows + loanSummaryRow || '<tr><td colspan="4" style="text-align:center;color:#aaa;padding:12px">대출/할부 없음</td></tr>';
+}
+
+// ──────────────────────────────────────────
+// 가계부 달력
+// ──────────────────────────────────────────
+function renderCalendar() {
+  const budgets = LS.get('budgets');
+  const y = calYear, m = calMonth;
+  const firstDay = new Date(y, m, 1).getDay();
+  const lastDate = new Date(y, m+1, 0).getDate();
+  const todayStr = today.toISOString().slice(0,10);
+
+  document.getElementById('cal-title').textContent = `${y}년 ${m+1}월`;
+
+  // 이 달 내역 필터
+  const monthData = budgets.filter(b => {
+    const d = new Date(b.date);
+    return d.getFullYear()===y && d.getMonth()===m;
+  });
+
+  // 날짜별 그룹
+  const dayMap = {};
+  monthData.forEach(b => {
+    const day = new Date(b.date).getDate();
+    if (!dayMap[day]) dayMap[day] = [];
+    dayMap[day].push(b);
+  });
+
+  let html = '';
+  // 빈 셀
+  for (let i=0; i<firstDay; i++) html += `<div class="cal-day empty"></div>`;
+  for (let d=1; d<=lastDate; d++) {
+    const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const dow = new Date(y,m,d).getDay();
+    const cls = ['cal-day', dow===0?'sun':'', dow===6?'sat':'', dateStr===todayStr?'today':''].join(' ');
+    const items = (dayMap[d]||[]).slice(0,3).map(b=>
+      `<div class="cal-item ${b.type}" title="${b.memo||b.cat}">${b.cat}</div>`
+    ).join('');
+    html += `<div class="${cls}" onclick="openBudgetModal('${dateStr}')">
+      <div class="cal-day-num">${d}</div>${items}</div>`;
+  }
+  document.getElementById('cal-body').innerHTML = html;
+
+  // 월 합계
+  let inc=0, exp=0;
+  monthData.forEach(b => b.type==='income'?inc+=b.amount:exp+=b.amount);
+  document.getElementById('cal-total-inc').textContent = won(inc);
+  document.getElementById('cal-total-exp').textContent = won(exp);
+  const net = inc-exp;
+  const netEl = document.getElementById('cal-total-net');
+  netEl.textContent = won(net);
+  netEl.style.color = net>=0?'#1a2744':'#e05252';
+
+  // 목록
+  const sorted = [...monthData].sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('budget-list').innerHTML = sorted.map((b)=>`
+    <tr>
+      <td>${b.date}</td>
+      <td><span class="tag tag-${b.type}">${b.type==='income'?'수입':'지출'}</span></td>
+      <td>${b.cat}</td>
+      <td>${b.memo||'-'}${b.isFixed?'<span style="font-size:10px;background:#e8f3ff;color:#4e8ef7;border-radius:4px;padding:1px 5px;margin-left:4px">🔁고정</span>':''}</td>
+      <td style="font-size:13px;color:#666">${b.payment||'-'}</td>
+      <td style="text-align:right;font-weight:600;color:${b.type==='income'?'#22a96b':'#e05252'}">
+        ${b.type==='income'?'+':'-'}${won(b.amount)}</td>
+      <td style="white-space:nowrap">
+        ${editBtnHtml('openBudgetModal(null,'+b._id+')')}
+        <button class="btn btn-danger" onclick="deleteBudget(${b._id})">삭제</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#aaa;padding:20px">내역 없음</td></tr>';
+}
+
+function changeMonth(dir) {
+  calMonth += dir;
+  if (calMonth < 0)  { calMonth=11; calYear--; }
+  if (calMonth > 11) { calMonth=0;  calYear++; }
+  renderCalendar();
+}
+
+function openBudgetModal(date, id) {
+  editingId = id || null;
+  const modal = document.getElementById('modal-budget');
+  modal.querySelector('h3').textContent = id ? '📅 가계부 내역 수정' : '📅 가계부 내역 추가';
+
+  // 고정항목 UI 초기화
+  const isFixedEl = document.getElementById('b-is-fixed');
+  const fixedDetail = document.getElementById('b-fixed-detail');
+  const fixedStatus = document.getElementById('b-fixed-status');
+
+  if (id) {
+    const b = LS.get('budgets').find(x => x._id === id);
+    if (!b) return;
+    document.getElementById('b-date').value    = b.date;
+    document.getElementById('b-type').value    = b.type;
+    document.getElementById('b-cat').value     = b.cat;
+    document.getElementById('b-amount').value  = b.amount;
+    document.getElementById('b-payment').value = b.payment || '';
+    document.getElementById('b-memo').value    = b.memo || '';
+    if (isFixedEl) {
+      isFixedEl.checked = b.isFixed || false;
+      fixedDetail.style.display = b.isFixed ? '' : 'none';
+      if (b.isFixed && fixedStatus) fixedStatus.textContent = '';
+    }
+  } else {
+    document.getElementById('b-date').value    = date || today.toISOString().slice(0,10);
+    document.getElementById('b-amount').value  = '';
+    document.getElementById('b-payment').value = '';
+    document.getElementById('b-memo').value    = '';
+    if (isFixedEl) {
+      isFixedEl.checked = false;
+      fixedDetail.style.display = 'none';
+      if (fixedStatus) fixedStatus.textContent = '';
+    }
+  }
+  modal.classList.add('show');
+}
+
+function toggleBudgetFixed() {
+  const on = document.getElementById('b-is-fixed').checked;
+  document.getElementById('b-fixed-detail').style.display = on ? '' : 'none';
+  if (on) previewFixedMatch();
+}
+
+function previewFixedMatch() {
+  const on = document.getElementById('b-is-fixed').checked;
+  if (!on) return;
+  const name = document.getElementById('b-memo').value.trim();
+  const statusEl = document.getElementById('b-fixed-status');
+  if (!name || !statusEl) return;
+  const items = LS.get('fixedExpenses');
+  const match = items.find(f => f.name === name);
+  if (match) {
+    statusEl.style.color = '#4e8ef7';
+    statusEl.textContent = '🔗 "' + name + '" 기존 항목 금액을 업데이트합니다';
+    // 기존 결제수단 자동 채우기
+    const payEl = document.getElementById('b-payment');
+    if (payEl && match.payment && !payEl.value) {
+      payEl.value = match.payment;
+    }
+    // 카테고리 자동 선택
+    const catEl = document.getElementById('b-fixed-cat');
+    if (catEl && match.cat) catEl.value = match.cat;
+    const perEl = document.getElementById('b-fixed-period');
+    if (perEl && match.period) perEl.value = match.period;
+  } else {
+    statusEl.style.color = '#22a96b';
+    statusEl.textContent = '✨ "' + name + '" 고정지출에 새로 등록됩니다';
+  }
+}
+
+function saveBudget() {
+  const budgets = LS.get('budgets');
+  const isFixed   = document.getElementById('b-is-fixed').checked;
+  const fixedName = document.getElementById('b-memo').value.trim();
+  const data = {
+    date:      document.getElementById('b-date').value,
+    type:      document.getElementById('b-type').value,
+    cat:       document.getElementById('b-cat').value,
+    amount:    +document.getElementById('b-amount').value,
+    payment:   document.getElementById('b-payment').value,
+    memo:      fixedName,
+    isFixed:   isFixed,
+    fixedName: isFixed ? fixedName : '',
+  };
+  if (editingId) {
+    const idx = budgets.findIndex(b => b._id === editingId);
+    if (idx >= 0) budgets[idx] = { ...budgets[idx], ...data };
+  } else {
+    budgets.push({ _id: Date.now(), ...data });
+  }
+  LS.set('budgets', budgets);
+
+  // 고정지출 자동 연동
+  if (isFixed && fixedName && data.amount > 0) {
+    const fixedCat    = document.getElementById('b-fixed-cat').value;
+    const fixedPeriod = document.getElementById('b-fixed-period').value;
+    const paymentVal  = document.getElementById('b-payment').value;
+    syncBudgetToFixed(fixedName, data.amount, fixedCat, fixedPeriod, paymentVal);
+  }
+
+  editingId = null;
+  closeModal('modal-budget');
+  renderCalendar();
+}
+
+// 가계부 → 고정지출 자동 반영
+function syncBudgetToFixed(name, amount, cat, period, payment) {
+  const items = LS.get('fixedExpenses');
+  const idx = items.findIndex(f => f.name === name);
+  if (idx >= 0) {
+    items[idx].amount = amount;
+    if (payment) items[idx].payment = payment;
+    items[idx].lastUpdated = new Date().toISOString().slice(0,10);
+    LS.set('fixedExpenses', items);
+  } else {
+    items.push({
+      _id:         Date.now(),
+      period:      period || '매월',
+      cat:         cat || '기타',
+      name,
+      paydate:     '',
+      amount,
+      payment:     payment || '',
+      memo:        '가계부에서 자동 등록',
+      fromBudget:  true,
+      lastUpdated: new Date().toISOString().slice(0,10),
+    });
+    LS.set('fixedExpenses', items);
+  }
+}
+
+function deleteBudget(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  LS.set('budgets', LS.get('budgets').filter(b => b._id !== id));
+  renderCalendar();
+}
+
+// ──────────────────────────────────────────
+// 투자
+// ──────────────────────────────────────────
+const PIE_COLORS = ['#4e8ef7','#22a96b','#f7a24e','#e05252','#a44ef7','#4ec9f7','#f7e14e','#e74ef7','#4ef7c9','#f76e4e'];
+function genColors(n) { return Array.from({length:n},(_,i)=>PIE_COLORS[i%PIE_COLORS.length]); }
+
+function renderInvest() {
+  const invests = LS.get('invests');
+  const labels = invests.map(i=>i.name);
+  const vals   = invests.map(i=>i.qty * i.cur);
+  const colors = genColors(invests.length);
+  const totalVal  = vals.reduce((a,v)=>a+v,0);
+  const totalCost = invests.reduce((a,i)=>a+i.qty*i.cost,0);
+  const gain      = totalVal - totalCost;
+  const rate      = totalCost>0 ? (gain/totalCost)*100 : 0;
+
+  document.getElementById('inv-total-cost').textContent = won(totalCost);
+  document.getElementById('inv-total-cur').textContent  = won(totalVal);
+  const gainEl = document.getElementById('inv-total-gain');
+  gainEl.textContent = won(gain);
+  gainEl.style.color = gain>=0?'#22a96b':'#e05252';
+  const rateEl = document.getElementById('inv-total-rate');
+  rateEl.textContent = pct(rate);
+  rateEl.style.color = rate>=0?'#22a96b':'#e05252';
+
+  // SVG 파이차트 그리기
+  (function drawPie() {
+    const svg = document.getElementById('investPieSvg');
+    if (!svg) return;
+    const cx = 140, cy = 140, R = 120, r = 68; // 도넛 inner 반지름
+
+    if (!vals.length) {
+      svg.innerHTML = `
+        <circle cx="${cx}" cy="${cy}" r="${R}" fill="#e8eaf0"/>
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff"/>
+        <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle"
+              font-size="14" fill="#bbb" font-family="Malgun Gothic,sans-serif">데이터 없음</text>`;
+      return;
+    }
+
+    function polarToXY(angle, radius) {
+      return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius };
+    }
+    function arcPath(startAngle, endAngle, outerR, innerR) {
+      const large = endAngle - startAngle > Math.PI ? 1 : 0;
+      const s1 = polarToXY(startAngle, outerR), e1 = polarToXY(endAngle, outerR);
+      const s2 = polarToXY(endAngle, innerR),   e2 = polarToXY(startAngle, innerR);
+      return `M${s1.x},${s1.y} A${outerR},${outerR},0,${large},1,${e1.x},${e1.y}
+              L${s2.x},${s2.y} A${innerR},${innerR},0,${large},0,${e2.x},${e2.y} Z`;
+    }
+
+    let svgHtml = '';
+    let startAngle = -Math.PI / 2; // 12시 방향 시작
+    vals.forEach((v, i) => {
+      const sliceAngle = totalVal > 0 ? (v / totalVal) * 2 * Math.PI : 0;
+      const endAngle = startAngle + sliceAngle;
+      const midAngle = startAngle + sliceAngle / 2;
+      const pct = totalVal > 0 ? (v / totalVal * 100) : 0;
+
+      // 파이 조각
+      svgHtml += `<path d="${arcPath(startAngle, endAngle, R, r)}"
+                        fill="${colors[i]}" stroke="#fff" stroke-width="2"/>`;
+
+      // 퍼센트 텍스트 (5% 이상만 표시)
+      if (pct >= 5) {
+        const labelR = (R + r) / 2;
+        const lx = cx + Math.cos(midAngle) * labelR;
+        const ly = cy + Math.sin(midAngle) * labelR;
+        svgHtml += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}"
+                          text-anchor="middle" dominant-baseline="middle"
+                          font-size="13" font-weight="bold" fill="#fff"
+                          font-family="Malgun Gothic,sans-serif"
+                          style="pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,0.5)">
+                      ${pct.toFixed(1)}%
+                    </text>`;
+      }
+      startAngle = endAngle;
+    });
+
+    // 중앙 흰 원 (도넛 구멍) + 총액 표시
+    svgHtml += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff"/>
+      <text x="${cx}" y="${cy - 10}" text-anchor="middle" dominant-baseline="middle"
+            font-size="11" fill="#999" font-family="Malgun Gothic,sans-serif">총 평가금액</text>
+      <text x="${cx}" y="${cy + 10}" text-anchor="middle" dominant-baseline="middle"
+            font-size="14" font-weight="bold" fill="#1a2744" font-family="Malgun Gothic,sans-serif">
+        ${won(totalVal)}
+      </text>`;
+
+    svg.innerHTML = svgHtml;
+  })();
+
+    // 범례
+  document.getElementById('inv-legend').innerHTML = invests.length === 0
+    ? '<div style="text-align:center;color:#aaa;padding:16px;font-size:14px">종목을 추가해주세요</div>'
+    : invests.map((inv, i) => {
+        const v = inv.qty * inv.cur;
+        const p = totalVal > 0 ? (v / totalVal * 100) : 0;
+        const barW = Math.max(2, p);
+        return `<div style="margin-bottom:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+            <span style="font-size:14px;font-weight:600">
+              <span style="display:inline-block;width:11px;height:11px;border-radius:50%;
+                           background:${colors[i]};margin-right:6px;vertical-align:middle"></span>
+              ${inv.name}
+            </span>
+            <span>
+              <b style="font-size:15px;color:#1a2744">${p.toFixed(1)}%</b>
+              <span style="font-size:13px;color:#888"> · ${won(v)}</span>
+            </span>
+          </div>
+          <div style="height:5px;background:#f0f2f5;border-radius:4px;overflow:hidden">
+            <div style="height:100%;width:${barW}%;background:${colors[i]};border-radius:4px"></div>
+          </div>
+        </div>`;
+      }).join('');
+
+  // 목록
+  document.getElementById('invest-list').innerHTML = invests.map((inv,i)=>{
+    const evalV = inv.qty * inv.cur;
+    const costV = inv.qty * inv.cost;
+    const g = evalV - costV;
+    const r = costV>0?(g/costV)*100:0;
+    return `<tr>
+      <td>
+        <span class="inv-badge" style="background:${colors[i]}"></span>
+        <b style="font-size:15px">${inv.name}</b>
+        <div style="font-size:12px;color:#aaa">${inv.type}</div>
+      </td>
+      <td style="color:#888">${inv.qty}주</td>
+      <td style="text-align:right;font-size:14px">${won(inv.cost)}</td>
+      <td style="text-align:right;font-size:14px;font-weight:600">${won(inv.cur)}</td>
+      <td style="text-align:right;font-size:15px;font-weight:700">${won(evalV)}</td>
+      <td style="text-align:right;font-size:15px;font-weight:700;color:${r>=0?'#22a96b':'#e05252'}">${pct(r)}</td>
+      <td style="white-space:nowrap">
+        ${editBtnHtml('openInvestModal('+inv._id+')')}
+        <button class="btn btn-danger" onclick="deleteInvest(${inv._id})">삭제</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center;color:#aaa;padding:20px">종목 없음</td></tr>';
+}
+
+function openInvestModal(id) {
+  editingId = id || null;
+  const modal = document.getElementById('modal-invest');
+  modal.querySelector('h3').textContent = id ? '📈 투자 종목 수정' : '📈 투자 종목 추가';
+  if (id) {
+    const inv = LS.get('invests').find(x => x._id === id);
+    if (!inv) return;
+    document.getElementById('i-name').value = inv.name;
+    document.getElementById('i-type').value = inv.type;
+    document.getElementById('i-qty').value  = inv.qty;
+    document.getElementById('i-cost').value = inv.cost;
+    document.getElementById('i-cur').value  = inv.cur;
+  } else {
+    ['i-name','i-qty','i-cost','i-cur'].forEach(id => document.getElementById(id).value='');
+  }
+  modal.classList.add('show');
+}
+
+function saveInvest() {
+  const invests = LS.get('invests');
+  const data = {
+    name: document.getElementById('i-name').value,
+    type: document.getElementById('i-type').value,
+    qty:  +document.getElementById('i-qty').value,
+    cost: +document.getElementById('i-cost').value,
+    cur:  +document.getElementById('i-cur').value,
+  };
+  if (editingId) {
+    const idx = invests.findIndex(i => i._id === editingId);
+    if (idx >= 0) invests[idx] = { ...invests[idx], ...data };
+  } else {
+    invests.push({ _id: Date.now(), ...data });
+  }
+  LS.set('invests', invests);
+  editingId = null;
+  closeModal('modal-invest');
+  renderInvest();
+  // SVG 차트는 renderInvest 호출 시 자동 갱신됨
+}
+
+function deleteInvest(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  LS.set('invests', LS.get('invests').filter(i => i._id !== id));
+  renderInvest();
+}
+
+// ──────────────────────────────────────────
+// 부업
+// ──────────────────────────────────────────
+function renderSide() {
+  const sides = LS.get('sides');
+  ['shopee','blog'].forEach(p => {
+    const pData = sides.filter(s=>s.platform===p);
+    const nm = today.getMonth(), ny = today.getFullYear();
+    const thisMonth = pData.filter(s=>{
+      const d=new Date(s.date); return d.getFullYear()===ny&&d.getMonth()===nm;
+    });
+    const inc = thisMonth.filter(s=>s.type==='income').reduce((a,s)=>a+s.amount,0);
+    const exp = thisMonth.filter(s=>s.type==='expense').reduce((a,s)=>a+s.amount,0);
+    document.getElementById(p+'-kpi').innerHTML = `
+      <div class="side-kpi-item"><div class="label">이번 달 수입</div><div class="val" style="color:#22a96b">${won(inc)}</div></div>
+      <div class="side-kpi-item"><div class="label">이번 달 지출</div><div class="val" style="color:#e05252">${won(exp)}</div></div>
+      <div class="side-kpi-item"><div class="label">순이익</div><div class="val" style="color:${inc-exp>=0?'#4e8ef7':'#e05252'}">${won(inc-exp)}</div></div>`;
+
+    const sorted = [...pData].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,30);
+    document.getElementById(p+'-list').innerHTML = sorted.map(s=>`
+      <tr>
+        <td>${s.date}</td>
+        <td><span class="tag tag-${s.type}">${s.type==='income'?'수입':'지출'}</span></td>
+        <td>${s.item}</td>
+        <td>${s.memo||'-'}</td>
+        <td style="text-align:right;font-weight:600;color:${s.type==='income'?'#22a96b':'#e05252'}">
+          ${s.type==='income'?'+':'-'}${won(s.amount)}</td>
+        <td style="white-space:nowrap">
+          ${editBtnHtml('openSideModal('+s._id+')')}
+          <button class="btn btn-danger" onclick="deleteSide(${s._id})">삭제</button>
+        </td>
+      </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#aaa;padding:20px">내역 없음</td></tr>';
+  });
+}
+
+function openSideModal(id) {
+  editingId = id || null;
+  const modal = document.getElementById('modal-side');
+  modal.querySelector('h3').textContent = id ? '💼 부업 내역 수정' : '💼 부업 내역 추가';
+  if (id) {
+    const s = LS.get('sides').find(x => x._id === id);
+    if (!s) return;
+    document.getElementById('s-date').value     = s.date;
+    document.getElementById('s-platform').value = s.platform;
+    document.getElementById('s-type').value     = s.type;
+    document.getElementById('s-item').value     = s.item;
+    document.getElementById('s-amount').value   = s.amount;
+    document.getElementById('s-memo').value     = s.memo || '';
+  } else {
+    document.getElementById('s-date').value = today.toISOString().slice(0,10);
+    ['s-item','s-amount','s-memo'].forEach(id => document.getElementById(id).value='');
+  }
+  modal.classList.add('show');
+}
+
+function saveSide() {
+  const sides = LS.get('sides');
+  const data = {
+    date:     document.getElementById('s-date').value,
+    platform: document.getElementById('s-platform').value,
+    type:     document.getElementById('s-type').value,
+    item:     document.getElementById('s-item').value,
+    amount:   +document.getElementById('s-amount').value,
+    memo:     document.getElementById('s-memo').value,
+  };
+  if (editingId) {
+    const idx = sides.findIndex(s => s._id === editingId);
+    if (idx >= 0) sides[idx] = { ...sides[idx], ...data };
+  } else {
+    sides.push({ _id: Date.now(), ...data });
+  }
+  LS.set('sides', sides);
+  editingId = null;
+  closeModal('modal-side');
+  renderSide();
+}
+
+function deleteSide(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  LS.set('sides', LS.get('sides').filter(s => s._id !== id));
+  renderSide();
+}
+
+// ──────────────────────────────────────────
+// 대출/할부 (마이너스통장 포함)
+// ──────────────────────────────────────────
+function toggleLoanFields() {
+  const type = document.getElementById('l-type').value;
+  document.getElementById('loan-fields').style.display        = type === 'loan'        ? '' : 'none';
+  document.getElementById('installment-fields').style.display = type === 'installment' ? '' : 'none';
+  document.getElementById('minus-fields').style.display       = type === 'minus'       ? '' : 'none';
+}
+
+// 할부 자동계산
+function calcInstallment() {
+  const total  = +document.getElementById('li-total').value  || 0;
+  const months = +document.getElementById('li-months').value || 0;
+  const rate   = +document.getElementById('li-rate').value   || 0;
+  const paid   = +document.getElementById('li-paid').value   || 0;
+
+  if (total <= 0 || months <= 0) {
+    document.getElementById('li-result-box').style.display = 'none';
+    return;
+  }
+
+  // 월 상환액 계산 (이자 있으면 원리금균등상환, 없으면 단순 나눗셈)
+  let monthly;
+  if (rate > 0) {
+    const r = rate / 100 / 12;
+    monthly = Math.round(total * r / (1 - Math.pow(1 + r, -months)));
+  } else {
+    monthly = Math.round(total / months);
+  }
+
+  const remainMonths = Math.max(0, months - paid);
+  const remain = rate > 0
+    ? Math.round(monthly * remainMonths)
+    : Math.round(total / months * remainMonths);
+
+  const progress = months > 0 ? Math.min(100, paid / months * 100) : 0;
+
+  // 완료 예정월 계산
+  const now = new Date();
+  const endDate = new Date(now.getFullYear(), now.getMonth() + remainMonths, 1);
+  const endStr = endDate.getFullYear() + '년 ' + (endDate.getMonth()+1) + '월';
+
+  document.getElementById('li-result-box').style.display = '';
+  document.getElementById('li-monthly-display').textContent  = won(monthly);
+  document.getElementById('li-remain-display').textContent   = won(remain);
+  document.getElementById('li-end-display').textContent      = remainMonths <= 0 ? '완료!' : endStr;
+  document.getElementById('li-progress-display').textContent = progress.toFixed(1) + '%';
+}
+
+function autoCalcMinusInterest() {
+  const used = +document.getElementById('lm-remain').value || 0;
+  const rate = +document.getElementById('lm-rate').value  || 0;
+  if (used > 0 && rate > 0) {
+    document.getElementById('lm-monthly').value = Math.round(used * (rate / 100) / 12);
+  }
+}
+
+function renderLoan() {
+  const loans = LS.get('loans');
+  const totalRemain  = loans.reduce((a,l) => a + l.remain, 0);
+  const totalMonthly = loans.reduce((a,l) => a + l.monthly, 0);
+  const avgRate = loans.length > 0 ? loans.reduce((a,l) => a + l.rate, 0) / loans.length : 0;
+
+  document.getElementById('loan-total-remain').textContent  = won(totalRemain);
+  document.getElementById('loan-monthly-total').textContent = won(totalMonthly);
+  document.getElementById('loan-avg-rate').textContent      = avgRate.toFixed(2) + '%';
+  document.getElementById('loan-count').textContent         = loans.length + '건';
+
+  document.getElementById('loan-cards').innerHTML = loans.map(l => {
+    const isMinus = l.type === 'minus';
+
+    // 라벨
+    const typeLabel = isMinus ? '마이너스통장' : l.type === 'loan' ? '대출' : '할부';
+    const typeClass = isMinus ? 'tag-expense' : l.type === 'loan' ? 'tag-expense' : 'tag-income';
+
+    // 메타
+    const isInstall = l.type === 'installment';
+    const metaLine = isMinus
+      ? `연이율 ${l.rate}% · 이자납부일 ${l.paydate ? l.paydate+'일' : '-'} · 만기/갱신: ${l.end || '미정'}`
+      : isInstall
+        ? `${l.months || '-'}개월 할부 · 납부 ${l.paidMonths||0}/${l.months||'-'}개월 · 완료 예정: ${l.end ? l.end.replace('-','년 ').replace(/-(\d+)$/,m=>parseInt(m.slice(1))+'월') : '미정'}`
+        : `연이율 ${l.rate}% · 매월 ${l.paydate ? l.paydate+'일 상환' : '-'} · 완료 예정: ${l.end || '미정'}`;
+
+    // 수치
+    const ratio = l.principal > 0 ? (l.remain / l.principal * 100) : 0;
+    const barFill = isMinus ? ratio : (100 - ratio);
+    const barColor = (isMinus ? ratio : ratio) > 70 ? '#e05252' : ratio > 30 ? '#f7a24e' : '#22a96b';;
+    const barLabel = isMinus ? `사용률 ${ratio.toFixed(1)}%` : `상환률 ${(100-ratio).toFixed(1)}%`;
+
+    const statsHtml = isMinus
+      ? `<div style="text-align:center;padding:8px 12px;background:#f5f7fb;border-radius:10px">
+           <div class="loan-stat-label">한도</div>
+           <div class="loan-stat-val">${won(l.principal)}</div>
+         </div>
+         <div style="text-align:center;padding:8px 12px;background:#fff5f5;border-radius:10px">
+           <div class="loan-stat-label">사용중</div>
+           <div class="loan-stat-val" style="color:#e05252">${won(l.remain)}</div>
+         </div>
+         <div style="text-align:center;padding:8px 12px;background:#f0faf5;border-radius:10px">
+           <div class="loan-stat-label">여유</div>
+           <div class="loan-stat-val" style="color:#22a96b">${won(Math.max(0, l.principal - l.remain))}</div>
+         </div>
+         <div style="text-align:center;padding:8px 12px;background:#f5f7fb;border-radius:10px">
+           <div class="loan-stat-label">월 이자</div>
+           <div class="loan-stat-val" style="color:#f7a24e">${won(l.monthly)}</div>
+         </div>`
+      : isInstall
+        ? `<div style="text-align:center;padding:8px 12px;background:#f5f7fb;border-radius:10px">
+             <div class="loan-stat-label">할부 총액</div>
+             <div class="loan-stat-val">${won(l.principal)}</div>
+           </div>
+           <div style="text-align:center;padding:8px 12px;background:#fff5f5;border-radius:10px">
+             <div class="loan-stat-label">잔여 금액</div>
+             <div class="loan-stat-val" style="color:#e05252">${won(l.remain)}</div>
+           </div>
+           <div style="text-align:center;padding:8px 12px;background:#f0fdf7;border-radius:10px">
+             <div class="loan-stat-label">월 상환</div>
+             <div class="loan-stat-val" style="color:#22a96b">${won(l.monthly)}</div>
+           </div>
+           <div style="text-align:center;padding:8px 12px;background:#f8f5ff;border-radius:10px">
+             <div class="loan-stat-label">납부율</div>
+             <div class="loan-stat-val" style="color:#9b59b6">${l.months>0?((l.paidMonths||0)/l.months*100).toFixed(1)+'%':'-%'}</div>
+           </div>`
+        : `<div style="text-align:center;padding:8px 12px;background:#f5f7fb;border-radius:10px">
+             <div class="loan-stat-label">총 금액</div>
+             <div class="loan-stat-val">${won(l.principal)}</div>
+           </div>
+           <div style="text-align:center;padding:8px 12px;background:#fff5f5;border-radius:10px">
+             <div class="loan-stat-label">잔여</div>
+             <div class="loan-stat-val" style="color:#e05252">${won(l.remain)}</div>
+           </div>
+           <div style="text-align:center;padding:8px 12px;background:#f5f7fb;border-radius:10px">
+             <div class="loan-stat-label">월 상환</div>
+             <div class="loan-stat-val" style="color:#f7a24e">${won(l.monthly)}</div>
+           </div>`;
+
+    return `<div class="loan-card">
+      <div class="loan-card-header">
+        <div>
+          <div class="loan-name">${l.name} <span class="tag ${typeClass}">${typeLabel}</span></div>
+          <div class="loan-meta" style="font-size:14px;color:#777;margin-top:4px">${metaLine}</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          ${editBtnHtml('openLoanModal('+l._id+')')}
+          <button class="btn btn-danger" onclick="deleteLoan(${l._id})">삭제</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:14px">${statsHtml}</div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar" style="width:${Math.min(barFill,100).toFixed(1)}%;background:${barColor}"></div>
+      </div>
+      <div style="font-size:11px;color:#888;margin-top:4px;text-align:right">${barLabel}</div>
+    </div>`;
+  }).join('') || '<div class="card" style="text-align:center;color:#aaa;padding:30px">대출/할부 없음</div>';
+}
+
+function openLoanModal(id) {
+  editingId = id || null;
+  document.getElementById('loan-modal-title').textContent = id ? '🏦 대출/할부 수정' : '🏦 대출/할부 추가';
+
+  // 전체 필드 초기화
+  ['l-name','l-principal','l-remain','l-rate','l-monthly','l-end'].forEach(fid => {
+    const el = document.getElementById(fid);
+    if (el) el.value = '';
+  });
+  ['li-total','li-months','li-rate','li-paid','li-paydate'].forEach(fid => {
+    const el = document.getElementById(fid);
+    if (el) el.value = fid === 'li-rate' ? '0' : '';
+  });
+  ['lm-principal','lm-remain','lm-rate','lm-monthly','lm-end'].forEach(fid => {
+    const el = document.getElementById(fid);
+    if (el) el.value = '';
+  });
+  const rb = document.getElementById('li-result-box');
+  if (rb) rb.style.display = 'none';
+
+  if (id) {
+    const l = LS.get('loans').find(x => x._id === id);
+    if (!l) return;
+    document.getElementById('l-name').value = l.name;
+    document.getElementById('l-type').value = l.type;
+
+    if (l.type === 'installment') {
+      document.getElementById('li-total').value   = l.principal || 0;
+      document.getElementById('li-months').value  = l.months    || 0;
+      document.getElementById('li-rate').value    = l.rate      || 0;
+      document.getElementById('li-paid').value    = l.paidMonths|| 0;
+      document.getElementById('li-paydate').value = l.paydate   || '';
+      calcInstallment();
+    } else if (l.type === 'minus') {
+      document.getElementById('lm-principal').value = l.principal || 0;
+      document.getElementById('lm-remain').value    = l.remain    || 0;
+      document.getElementById('lm-rate').value      = l.rate      || 0;
+      document.getElementById('lm-monthly').value   = l.monthly   || 0;
+      document.getElementById('lm-paydate').value   = l.paydate   || '';
+      document.getElementById('lm-end').value       = l.end       || '';
+    } else {
+      document.getElementById('l-principal').value = l.principal || 0;
+      document.getElementById('l-remain').value    = l.remain    || 0;
+      document.getElementById('l-rate').value      = l.rate      || 0;
+      document.getElementById('l-monthly').value   = l.monthly   || 0;
+      document.getElementById('l-paydate').value   = l.paydate   || '';
+      document.getElementById('l-end').value       = l.end       || '';
+    }
+  } else {
+    document.getElementById('l-type').value = 'loan';
+    document.getElementById('l-paydate').value = '';
+  }
+
+  toggleLoanFields();
+  document.getElementById('modal-loan').classList.add('show');
+}
+
+function saveLoan() {
+  const loans = LS.get('loans');
+  const type  = document.getElementById('l-type').value;
+  const name  = document.getElementById('l-name').value.trim();
+  if (!name) { alert('항목명을 입력해주세요'); return; }
+
+  let data;
+  if (type === 'installment') {
+    const total  = +document.getElementById('li-total').value  || 0;
+    const months = +document.getElementById('li-months').value || 0;
+    const rate   = +document.getElementById('li-rate').value   || 0;
+    const paid   = +document.getElementById('li-paid').value   || 0;
+    if (total <= 0 || months <= 0) { alert('할부 총액과 개월수를 입력해주세요'); return; }
+
+    let monthly;
+    if (rate > 0) {
+      const r = rate / 100 / 12;
+      monthly = Math.round(total * r / (1 - Math.pow(1 + r, -months)));
+    } else {
+      monthly = Math.round(total / months);
+    }
+    const remainMonths = Math.max(0, months - paid);
+    const remain = rate > 0
+      ? Math.round(monthly * remainMonths)
+      : Math.round(total / months * remainMonths);
+
+    // 완료 예정월
+    const now = new Date();
+    const endDate = new Date(now.getFullYear(), now.getMonth() + remainMonths, 1);
+    const endStr = endDate.getFullYear() + '-' + String(endDate.getMonth()+1).padStart(2,'0');
+
+    data = {
+      name, type,
+      principal:  total,
+      months,
+      paidMonths: paid,
+      rate,
+      monthly,
+      remain,
+      paydate:    document.getElementById('li-paydate').value,
+      end:        endStr,
+    };
+  } else if (type === 'minus') {
+    data = {
+      name, type,
+      principal:  +document.getElementById('lm-principal').value || 0,
+      remain:     +document.getElementById('lm-remain').value    || 0,
+      rate:       +document.getElementById('lm-rate').value      || 0,
+      monthly:    +document.getElementById('lm-monthly').value   || 0,
+      paydate:    document.getElementById('lm-paydate').value,
+      end:        document.getElementById('lm-end').value,
+    };
+  } else {
+    data = {
+      name, type,
+      principal:  +document.getElementById('l-principal').value || 0,
+      remain:     +document.getElementById('l-remain').value    || 0,
+      rate:       +document.getElementById('l-rate').value      || 0,
+      monthly:    +document.getElementById('l-monthly').value   || 0,
+      paydate:    document.getElementById('l-paydate').value,
+      end:        document.getElementById('l-end').value,
+    };
+  }
+
+  if (editingId) {
+    const idx = loans.findIndex(l => l._id === editingId);
+    if (idx >= 0) loans[idx] = { ...loans[idx], ...data };
+  } else {
+    loans.push({ _id: Date.now(), ...data });
+  }
+  LS.set('loans', loans);
+  editingId = null;
+  closeModal('modal-loan');
+  renderLoan();
+}
+
+function deleteLoan(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  LS.set('loans', LS.get('loans').filter(l => l._id !== id));
+  renderLoan();
+}
+
+// ──────────────────────────────────────────
+// 고정지출
+// ──────────────────────────────────────────
+const FIXED_CAT_ICON = {
+  '관리비+가스비': '🏢', '정수기': '💧', '통신비': '📱',
+  'OTT/구독결제': '🎬', '보험료': '🛡️', '세금': '🏛️',
+  '요양비': '🏥', '기타': '📋'
+};
+
+let fixedPeriodFilter = 'all';
+
+function filterFixedPeriod(period) {
+  fixedPeriodFilter = period;
+  document.querySelectorAll('.period-filter-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('pfb-' + (period === 'all' ? 'all' : period));
+  if (btn) btn.classList.add('active');
+  renderFixed();
+}
+
+function toMonthly(amount, period) {
+  if (period === '분기') return amount / 3;
+  if (period === '반기') return amount / 6;
+  if (period === '연간') return amount / 12;
+  return amount; // 매월
+}
+
+const PERIOD_LABEL = { '매월': '매월', '분기': '분기(3개월)', '반기': '반기(6개월)', '연간': '연간(1년)' };
+const PERIOD_COLOR = { '매월': '#4e8ef7', '분기': '#22a96b', '반기': '#f7a24e', '연간': '#9b59b6' };
+
+function renderFixed() {
+  const items = LS.get('fixedExpenses');
+  const totalMonthlyEq = items.reduce((a,f) => a + toMonthly(f.amount, f.period || '매월'), 0);
+  const loans = LS.get('loans');
+  const loanMonthly = loans.reduce((a,l) => a + l.monthly, 0);
+
+  document.getElementById('fixed-monthly-total').textContent = won(Math.round(totalMonthlyEq));
+  document.getElementById('fixed-count').textContent = items.length + '건';
+  document.getElementById('fixed-loan-combined').textContent = won(Math.round(totalMonthlyEq) + loanMonthly);
+
+  const catSum = {};
+  items.forEach(f => { catSum[f.cat] = (catSum[f.cat] || 0) + toMonthly(f.amount, f.period || '매월'); });
+  const topCat = Object.entries(catSum).sort((a,b) => b[1]-a[1])[0];
+  document.getElementById('fixed-top-cat').textContent = topCat
+    ? (FIXED_CAT_ICON[topCat[0]] || '') + ' ' + topCat[0] : '-';
+
+  const filtered = fixedPeriodFilter === 'all'
+    ? items
+    : items.filter(f => (f.period || '매월') === fixedPeriodFilter);
+  const sorted = [...filtered].sort((a,b) => (+a.paydate || 99) - (+b.paydate || 99));
+  const monthlyEq = f => toMonthly(f.amount, f.period || '매월');
+
+  document.getElementById('fixed-list').innerHTML = sorted.map(f => {
+    const period = f.period || '매월';
+    const periodColor = PERIOD_COLOR[period] || '#4e8ef7';
+    return `<tr>
+      <td><span style="font-size:16px">${FIXED_CAT_ICON[f.cat] || ''}</span> <b>${f.cat}</b></td>
+      <td>${f.name}${f.fromBudget ? '<span style="font-size:10px;background:#e8f3ff;color:#4e8ef7;border-radius:4px;padding:1px 5px;margin-left:4px">연동</span>' : ''}</td>
+      <td style="text-align:center">
+        <span style="background:${periodColor}22;color:${periodColor};padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700">${period}</span>
+      </td>
+      <td style="text-align:center">${f.paydate ? f.paydate+'일' : '-'}</td>
+      <td style="text-align:right;font-weight:700;color:#e05252">${won(f.amount)}</td>
+      <td style="text-align:right;color:#888;font-size:13px">${period !== '매월' ? won(Math.round(monthlyEq(f)))+'/월' : '-'}</td>
+      <td>${f.payment || '-'}</td>
+      <td style="color:#888">${f.memo || '-'}</td>
+      <td style="white-space:nowrap">
+        ${editBtnHtml('openFixedModal('+f._id+')')}
+        <button class="btn btn-danger" onclick="deleteFixed(${f._id})">삭제</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" style="text-align:center;color:#aaa;padding:24px">고정지출 없음</td></tr>';
+}
+
+function togglePaymentMethod() {}
+
+function openFixedModal(id) {
+  editingId = id || null;
+  const modal = document.getElementById('modal-fixed');
+  document.getElementById('fixed-modal-title').textContent = id ? '📌 고정지출 수정' : '📌 고정지출 추가';
+  if (id) {
+    const f = LS.get('fixedExpenses').find(x => x._id === id);
+    if (!f) return;
+    document.getElementById('f-period').value  = f.period || '매월';
+    document.getElementById('f-cat').value     = f.cat;
+    document.getElementById('f-name').value    = f.name;
+    document.getElementById('f-paydate').value = f.paydate || '';
+    document.getElementById('f-amount').value  = f.amount;
+    document.getElementById('f-payment').value = f.payment || '';
+    document.getElementById('f-memo').value    = f.memo || '';
+  } else {
+    document.getElementById('f-period').value = '매월';
+    document.getElementById('f-cat').value = '관리비+가스비';
+    ['f-name','f-amount','f-memo'].forEach(id => document.getElementById(id).value='');
+    document.getElementById('f-paydate').value = '';
+    document.getElementById('f-payment').value = '';
+  }
+  modal.classList.add('show');
+}
+
+function saveFixed() {
+  const items = LS.get('fixedExpenses');
+  const data = {
+    period:  document.getElementById('f-period').value,
+    cat:     document.getElementById('f-cat').value,
+    name:    document.getElementById('f-name').value,
+    paydate: document.getElementById('f-paydate').value,
+    amount:  +document.getElementById('f-amount').value,
+    payment: document.getElementById('f-payment').value,
+    memo:    document.getElementById('f-memo').value,
+  };
+  if (editingId) {
+    const idx = items.findIndex(f => f._id === editingId);
+    if (idx >= 0) items[idx] = { ...items[idx], ...data };
+  } else {
+    items.push({ _id: Date.now(), ...data });
+  }
+  LS.set('fixedExpenses', items);
+  editingId = null;
+  closeModal('modal-fixed');
+  renderFixed();
+}
+
+function deleteFixed(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  LS.set('fixedExpenses', LS.get('fixedExpenses').filter(f => f._id !== id));
+  renderFixed();
+}
+
+// ──────────────────────────────────────────
+// 연금저축
+// ──────────────────────────────────────────
+function renderPension() {
+  const items = LS.get('pensions');
+  const totalBalance = items.reduce((a,p) => a + p.balance, 0);
+  const totalMonthly = items.reduce((a,p) => a + p.monthly, 0);
+
+  document.getElementById('pension-total').textContent   = won(totalBalance);
+  document.getElementById('pension-monthly').textContent = won(totalMonthly);
+  document.getElementById('pension-count').textContent   = items.length + '건';
+
+  document.getElementById('pension-list').innerHTML = items.map(p => `
+    <tr>
+      <td><b>${p.name}</b></td>
+      <td>${p.type}</td>
+      <td>${won(p.monthly)}</td>
+      <td style="text-align:right;font-weight:700;color:#4e8ef7;font-size:15px">${won(p.balance)}</td>
+      <td>${p.rate ? p.rate + '%' : '-'}</td>
+      <td>${p.end || '-'}</td>
+      <td style="color:#888">${p.memo || '-'}</td>
+      <td style="white-space:nowrap">
+        ${editBtnHtml('openPensionModal('+p._id+')')}
+        <button class="btn btn-danger" onclick="deletePension(${p._id})">삭제</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:#aaa;padding:20px">내역 없음</td></tr>';
+}
+
+function openPensionModal(id) {
+  editingId = id || null;
+  document.getElementById('pension-modal-title').textContent = id ? '🏦 연금저축 수정' : '🏦 연금저축 추가';
+  if (id) {
+    const p = LS.get('pensions').find(x => x._id === id);
+    if (!p) return;
+    document.getElementById('p-name').value    = p.name;
+    document.getElementById('p-type').value    = p.type;
+    document.getElementById('p-monthly').value = p.monthly;
+    document.getElementById('p-balance').value = p.balance;
+    document.getElementById('p-rate').value    = p.rate || '';
+    document.getElementById('p-end').value     = p.end || '';
+    document.getElementById('p-memo').value    = p.memo || '';
+  } else {
+    ['p-name','p-monthly','p-balance','p-rate','p-memo'].forEach(id => document.getElementById(id).value='');
+    document.getElementById('p-end').value = '';
+  }
+  document.getElementById('modal-pension').classList.add('show');
+}
+
+function savePension() {
+  const items = LS.get('pensions');
+  const data = {
+    name:    document.getElementById('p-name').value,
+    type:    document.getElementById('p-type').value,
+    monthly: +document.getElementById('p-monthly').value || 0,
+    balance: +document.getElementById('p-balance').value || 0,
+    rate:    +document.getElementById('p-rate').value || 0,
+    end:     document.getElementById('p-end').value,
+    memo:    document.getElementById('p-memo').value,
+  };
+  if (editingId) {
+    const idx = items.findIndex(p => p._id === editingId);
+    if (idx >= 0) items[idx] = { ...items[idx], ...data };
+  } else {
+    items.push({ _id: Date.now(), ...data });
+  }
+  LS.set('pensions', items);
+  editingId = null;
+  closeModal('modal-pension');
+  renderPension();
+}
+
+function deletePension(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  LS.set('pensions', LS.get('pensions').filter(p => p._id !== id));
+  renderPension();
+}
+
+// ──────────────────────────────────────────
+// 적금/예금
+// ──────────────────────────────────────────
+function renderSavings() {
+  const items = LS.get('savings');
+  const totalBalance = items.reduce((a,s) => a + s.balance, 0);
+  const totalMonthly = items.reduce((a,s) => a + s.monthly, 0);
+
+  document.getElementById('savings-total').textContent   = won(totalBalance);
+  document.getElementById('savings-monthly').textContent = won(totalMonthly);
+  document.getElementById('savings-count').textContent   = items.length + '건';
+
+  document.getElementById('savings-list').innerHTML = items.map(s => {
+    const ratio = s.target > 0 ? Math.min(s.balance / s.target * 100, 100) : 0;
+    const barColor = ratio >= 100 ? '#22a96b' : ratio >= 50 ? '#4e8ef7' : '#f7a24e';
+    const progressHtml = s.target > 0
+      ? `<div class="progress-bar-bg" style="margin-top:4px"><div class="progress-bar" style="width:${ratio.toFixed(0)}%;background:${barColor}"></div></div><div style="font-size:10px;color:#888;margin-top:2px">${ratio.toFixed(0)}% 달성</div>`
+      : '';
+    return `<tr>
+      <td><b>${s.name}</b>${progressHtml}</td>
+      <td>${s.type}</td>
+      <td>${s.monthly > 0 ? won(s.monthly) : '-'}</td>
+      <td style="text-align:right;font-weight:700;color:#4e8ef7;font-size:15px">${won(s.balance)}</td>
+      <td style="text-align:right;color:#888">${s.target > 0 ? won(s.target) : '-'}</td>
+      <td>${s.rate ? s.rate + '%' : '-'}</td>
+      <td>${s.end || '-'}</td>
+      <td style="white-space:nowrap">
+        ${editBtnHtml('openSavingsModal('+s._id+')')}
+        <button class="btn btn-danger" onclick="deleteSavings(${s._id})">삭제</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center;color:#aaa;padding:20px">내역 없음</td></tr>';
+}
+
+function openSavingsModal(id) {
+  editingId = id || null;
+  document.getElementById('savings-modal-title').textContent = id ? '💰 적금/예금 수정' : '💰 적금/예금 추가';
+  if (id) {
+    const s = LS.get('savings').find(x => x._id === id);
+    if (!s) return;
+    document.getElementById('sv-name').value    = s.name;
+    document.getElementById('sv-type').value    = s.type;
+    document.getElementById('sv-monthly').value = s.monthly || '';
+    document.getElementById('sv-balance').value = s.balance;
+    document.getElementById('sv-target').value  = s.target || '';
+    document.getElementById('sv-rate').value    = s.rate || '';
+    document.getElementById('sv-end').value     = s.end || '';
+    document.getElementById('sv-memo').value    = s.memo || '';
+  } else {
+    ['sv-name','sv-monthly','sv-balance','sv-target','sv-rate','sv-memo'].forEach(id => document.getElementById(id).value='');
+    document.getElementById('sv-end').value = '';
+  }
+  document.getElementById('modal-savings').classList.add('show');
+}
+
+function saveSavings() {
+  const items = LS.get('savings');
+  const data = {
+    name:    document.getElementById('sv-name').value,
+    type:    document.getElementById('sv-type').value,
+    monthly: +document.getElementById('sv-monthly').value || 0,
+    balance: +document.getElementById('sv-balance').value || 0,
+    target:  +document.getElementById('sv-target').value || 0,
+    rate:    +document.getElementById('sv-rate').value || 0,
+    end:     document.getElementById('sv-end').value,
+    memo:    document.getElementById('sv-memo').value,
+  };
+  if (editingId) {
+    const idx = items.findIndex(s => s._id === editingId);
+    if (idx >= 0) items[idx] = { ...items[idx], ...data };
+  } else {
+    items.push({ _id: Date.now(), ...data });
+  }
+  LS.set('savings', items);
+  editingId = null;
+  closeModal('modal-savings');
+  renderSavings();
+}
+
+function deleteSavings(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  LS.set('savings', LS.get('savings').filter(s => s._id !== id));
+  renderSavings();
+}
+
+// ──────────────────────────────────────────
+// CSV 백업 / 복원
+// ──────────────────────────────────────────
+function escCSV(v) {
+  return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+}
+
+function exportCSV() {
+  let csv = '';
+
+  csv += '## 가계부\n날짜,분류,카테고리,금액,결제수단,메모\n';
+  LS.get('budgets').forEach(b => {
+    csv += [b.date, b.type==='income'?'수입':'지출', b.cat, b.amount, b.payment||'', b.memo||''].map(escCSV).join(',') + '\n';
+  });
+
+  csv += '\n## 투자\n종목명,유형,수량,매수단가,현재가\n';
+  LS.get('invests').forEach(i => {
+    csv += [i.name, i.type, i.qty, i.cost, i.cur].map(escCSV).join(',') + '\n';
+  });
+
+  csv += '\n## 부업\n날짜,플랫폼,분류,항목,금액,메모\n';
+  LS.get('sides').forEach(s => {
+    csv += [s.date, s.platform, s.type==='income'?'수입':'지출', s.item, s.amount, s.memo||''].map(escCSV).join(',') + '\n';
+  });
+
+  csv += '\n## 대출할부\n항목명,유형,총금액,잔여금액,연이율,월상환액,상환일,완료예정일\n';
+  LS.get('loans').forEach(l => {
+    csv += [l.name, l.type, l.principal, l.remain, l.rate, l.monthly, l.paydate||'', l.end||''].map(escCSV).join(',') + '\n';
+  });
+
+  csv += '\n## 고정지출\n카테고리,항목명,결제일,금액,결제수단,메모\n';
+  LS.get('fixedExpenses').forEach(f => {
+    csv += [f.cat, f.name, f.paydate||'', f.amount, f.payment||'', f.memo||''].map(escCSV).join(',') + '\n';
+  });
+
+  csv += '\n## 연금저축\n항목명,유형,월납입,잔액,수익률,만기일,메모\n';
+  LS.get('pensions').forEach(p => {
+    csv += [p.name, p.type, p.monthly, p.balance, p.rate||0, p.end||'', p.memo||''].map(escCSV).join(',') + '\n';
+  });
+
+  csv += '\n## 적금예금\n항목명,유형,월납입,잔액,목표금액,이율,만기일,메모\n';
+  LS.get('savings').forEach(s => {
+    csv += [s.name, s.type, s.monthly, s.balance, s.target||0, s.rate||0, s.end||'', s.memo||''].map(escCSV).join(',') + '\n';
+  });
+
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = '우리집재무제표_백업_' + today.toISOString().slice(0,10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importCSV(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  if (!confirm('현재 모든 데이터가 백업 파일로 교체됩니다.\n계속하시겠습니까?')) {
+    event.target.value = ''; return;
+  }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const text = e.target.result.replace(/^\ufeff/, '');
+
+      function parseCSVLine(line) {
+        const result = []; let inQ = false, cur = '';
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQ && line[i+1] === '"') { cur += '"'; i++; }
+            else inQ = !inQ;
+          } else if (ch === ',' && !inQ) { result.push(cur); cur = ''; }
+          else cur += ch;
+        }
+        result.push(cur);
+        return result;
+      }
+
+      const raw = text.split(/\r?\n/);
+      let section = null;
+      const sections = {};
+      raw.forEach(line => {
+        const m = line.match(/^##\s+(.+)/);
+        if (m) { section = m[1].trim(); sections[section] = []; }
+        else if (section && line.trim()) sections[section].push(line);
+      });
+
+      let count = 0;
+      if (sections['가계부']) {
+        LS.set('budgets', sections['가계부'].slice(1).filter(r=>r.trim()).map(r => {
+          const [date,type,cat,amount,payment,memo] = parseCSVLine(r);
+          return { _id: Date.now()+Math.random(), date, type: type==='수입'?'income':'expense', cat, amount:+amount, memo };
+        })); count++;
+      }
+      if (sections['투자']) {
+        LS.set('invests', sections['투자'].slice(1).filter(r=>r.trim()).map(r => {
+          const [name,type,qty,cost,cur] = parseCSVLine(r);
+          return { _id: Date.now()+Math.random(), name, type, qty:+qty, cost:+cost, cur:+cur };
+        })); count++;
+      }
+      if (sections['부업']) {
+        LS.set('sides', sections['부업'].slice(1).filter(r=>r.trim()).map(r => {
+          const [date,platform,type,item,amount,memo] = parseCSVLine(r);
+          return { _id: Date.now()+Math.random(), date, platform, type: type==='수입'?'income':'expense', item, amount:+amount, memo };
+        })); count++;
+      }
+      if (sections['대출할부']) {
+        LS.set('loans', sections['대출할부'].slice(1).filter(r=>r.trim()).map(r => {
+          const [name,type,principal,remain,rate,monthly,paydate,end] = parseCSVLine(r);
+          return { _id: Date.now()+Math.random(), name, type, principal:+principal, remain:+remain, rate:+rate, monthly:+monthly, paydate, end };
+        })); count++;
+      }
+      if (sections['고정지출']) {
+        LS.set('fixedExpenses', sections['고정지출'].slice(1).filter(r=>r.trim()).map(r => {
+          const fields = parseCSVLine(r);
+          // 구버전(6컬럼) vs 신버전(7컬럼) 호환
+          const [cat, period, name, paydate, amount, payment, memo] = fields.length >= 7 ? fields : [fields[0],'매월',...fields.slice(1)];
+          return { _id: Date.now()+Math.random(), cat, period: period||'매월', name, paydate, amount:+amount, payment, memo };
+        })); count++;
+      }
+      if (sections['연금저축']) {
+        LS.set('pensions', sections['연금저축'].slice(1).filter(r=>r.trim()).map(r => {
+          const [name,type,monthly,balance,rate,end,memo] = parseCSVLine(r);
+          return { _id: Date.now()+Math.random(), name, type, monthly:+monthly, balance:+balance, rate:+rate, end, memo };
+        })); count++;
+      }
+      if (sections['적금예금']) {
+        LS.set('savings', sections['적금예금'].slice(1).filter(r=>r.trim()).map(r => {
+          const [name,type,monthly,balance,target,rate,end,memo] = parseCSVLine(r);
+          return { _id: Date.now()+Math.random(), name, type, monthly:+monthly, balance:+balance, target:+target, rate:+rate, end, memo };
+        })); count++;
+      }
+
+      alert('복원 완료! (' + count + '개 섹션 복원됨)');
+      renderDashboard();
+      renderCalendar();
+    } catch(err) {
+      alert('복원 실패: ' + err.message);
+    }
+    event.target.value = '';
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+// ── 모달 닫기 ──
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+  editingId = null;
+}
+document.querySelectorAll('.modal-backdrop').forEach(el => {
+  el.addEventListener('click', e => { if(e.target===el) { el.classList.remove('show'); editingId=null; } });
+});
+
+// ── 초기 렌더링 ──
+if (!localStorage.getItem('budgets'))       LS.set('budgets', []);
+if (!localStorage.getItem('invests'))       LS.set('invests', []);
+if (!localStorage.getItem('sides'))         LS.set('sides', []);
+if (!localStorage.getItem('loans'))         LS.set('loans', []);
+if (!localStorage.getItem('fixedExpenses')) LS.set('fixedExpenses', []);
+if (!localStorage.getItem('pensions'))      LS.set('pensions', []);
+if (!localStorage.getItem('savings'))       LS.set('savings', []);
+renderDashboard();
+renderCalendar();
+</script>
+<script>
+// ── PWA 서비스워커 등록 ──
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('SW 등록:', reg.scope))
+      .catch(err => console.warn('SW 실패:', err));
+  });
+}
+
+// ── iOS 홈화면 설치 안내 배너 ──
+(function() {
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = ('standalone' in navigator) && navigator.standalone;
+  const dismissed = localStorage.getItem('pwa-banner-dismissed');
+  if (isIOS && !isStandalone && !dismissed) {
+    const banner = document.createElement('div');
+    banner.id = 'pwa-ios-banner';
+    banner.innerHTML = `
+      <div style="position:fixed;bottom:0;left:0;right:0;z-index:9999;
+                  background:#1a2744;color:#fff;padding:14px 16px;
+                  display:flex;align-items:center;gap:10px;
+                  box-shadow:0 -2px 12px rgba(0,0,0,0.3)">
+        <img src="./icons/apple-touch-icon.png" style="width:40px;height:40px;border-radius:10px">
+        <div style="flex:1;font-size:13px;line-height:1.4">
+          <b>홈화면에 추가하면 앱처럼 사용 가능!</b><br>
+          <span style="color:#a0b4d0">Safari 하단 공유버튼 → "홈 화면에 추가"</span>
+        </div>
+        <button onclick="document.getElementById('pwa-ios-banner').remove();localStorage.setItem('pwa-banner-dismissed','1')"
+                style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:4px">✕</button>
+      </div>`;
+    document.body.appendChild(banner);
+  }
+})();
+</script>
+
+</body>
+</html>
